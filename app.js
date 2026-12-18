@@ -1,7 +1,7 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 // 1) Pega aquí los datos de tu proyecto Supabase (ver tutorial).
-const SUPABASE_URL = "https://mptfffjhyliwtnroqkrn.supabase.co/rest/v1/";
+const SUPABASE_URL = "https://mptfffjhyliwtnroqkrn.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_YBlZ0UwTOyEuwZIOoWRAhA_zPvlfuOl";
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
