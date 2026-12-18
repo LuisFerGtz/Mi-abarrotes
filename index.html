@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#176b45">
+  <title>Precios de mi Abarrotes</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Mi Abarrotes</h1>
+      <p>Catálogo y consulta de precios</p>
+    </div>
+    <button id="logoutBtn" class="secondary hidden">Salir</button>
+  </header>
+
+  <main>
+    <section id="authPanel" class="panel">
+      <h2>Entrar a tu catálogo</h2>
+      <p>Usa el mismo correo y contraseña en tu celular y computadora.</p>
+      <label>Correo electrónico<input id="email" type="email" autocomplete="email" placeholder="tu correo"></label>
+      <label>Contraseña<input id="password" type="password" autocomplete="current-password" placeholder="mínimo 6 caracteres"></label>
+      <div class="buttons">
+        <button id="loginBtn">Iniciar sesión</button>
+        <button id="signupBtn" class="secondary">Crear cuenta</button>
+      </div>
+      <p id="authMsg" class="message"></p>
+    </section>
+
+    <section id="appPanel" class="hidden">
+      <section class="panel">
+        <h2>Buscar productos</h2>
+        <input id="search" type="search" placeholder="Ej. Pepsi, leche, galletas…">
+        <select id="categoryFilter">
+          <option value="">Todas las categorías</option>
+          <option>Bebidas</option><option>Botanas</option><option>Despensa</option>
+          <option>Lácteos</option><option>Panadería</option><option>Higiene</option>
+          <option>Limpieza</option><option>Dulces</option><option>Otros</option>
+        </select>
+        <p id="count" class="muted"></p>
+        <div id="productGrid" class="grid"></div>
+      </section>
+
+      <section class="panel">
+        <h2 id="formTitle">Agregar producto</h2>
+        <form id="productForm">
+          <input id="productId" type="hidden">
+          <label>Nombre del producto *<input id="name" required maxlength="100" placeholder="Pepsi 1.5 L"></label>
+          <label>Marca<input id="brand" maxlength="60" placeholder="Pepsi"></label>
+          <label>Presentación<input id="presentation" maxlength="60" placeholder="Botella de 1.5 litros"></label>
+          <label>Categoría
+            <select id="category">
+              <option>Bebidas</option><option>Botanas</option><option>Despensa</option>
+              <option>Lácteos</option><option>Panadería</option><option>Higiene</option>
+              <option>Limpieza</option><option>Dulces</option><option>Otros</option>
+            </select>
+          </label>
+          <div class="two">
+            <label>Precio de compra ($)<input id="cost" type="number" min="0" step="0.01" placeholder="Opcional"></label>
+            <label>Precio de venta ($) *<input id="price" type="number" min="0" step="0.01" required placeholder="25.00"></label>
+          </div>
+          <label>Foto del producto
+            <input id="photo" type="file" accept="image/*" capture="environment">
+          </label>
+          <img id="preview" class="preview hidden" alt="Vista previa de la foto">
+          <div class="buttons">
+            <button type="submit" id="saveBtn">Guardar producto</button>
+            <button type="button" id="cancelBtn" class="secondary hidden">Cancelar edición</button>
+          </div>
+          <p id="formMsg" class="message"></p>
+        </form>
+      </section>
+    </section>
+  </main>
+  <footer>Tu catálogo privado · Precios en pesos mexicanos</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

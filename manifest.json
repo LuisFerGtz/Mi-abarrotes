@@ -1,0 +1,9 @@
+{
+  "name": "Mi Abarrotes - Catálogo de precios",
+  "short_name": "Mi Abarrotes",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#176b45",
+  "icons": []
+}
