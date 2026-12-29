@@ -13,18 +13,6 @@ let products = [];
 let currentPhotoUrl = null;
 let selectedCategory = "";
 
-const categories = [
-  "Bebidas",
-  "Botanas",
-  "Despensa",
-  "Lácteos",
-  "Panadería",
-  "Higiene",
-  "Limpieza",
-  "Dulces",
-  "Otros"
-];
-
 function msg(id, text, error = false) {
   $(id).textContent = text;
   $(id).style.color = error ? "#b42318" : "#176b45";
@@ -36,6 +24,24 @@ function money(value) {
     currency: "MXN"
   });
 }
+
+function normalizeCategory(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase();
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+// SESIÓN
 
 async function refreshSession() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -114,16 +120,37 @@ async function loadProducts() {
   renderProducts();
 }
 
-// BOTONES DE CATEGORÍAS
+// CATEGORÍAS AUTOMÁTICAS
 
 function renderCategoryButtons() {
-  const allCategories = ["Todos", ...categories];
+  const existingCategories = [
+    ...new Map(
+      products
+        .map(p => String(p.category || "").trim())
+        .filter(cat => cat !== "")
+        .map(cat => [normalizeCategory(cat), cat])
+    ).values()
+  ].sort((a, b) => a.localeCompare(b, "es"));
+
+  const allCategories = ["Todos", ...existingCategories];
+
+  if (
+    selectedCategory &&
+    !existingCategories.some(cat =>
+      normalizeCategory(cat) === normalizeCategory(selectedCategory)
+    )
+  ) {
+    selectedCategory = "";
+  }
 
   $("categoryButtons").innerHTML = allCategories.map(cat => `
     <button
       type="button"
-      class="category-btn ${selectedCategory === (cat === "Todos" ? "" : cat) ? "active" : ""}"
-      data-category="${cat === "Todos" ? "" : escapeHtml(cat)}"
+      class="category-btn ${
+        normalizeCategory(selectedCategory) ===
+        normalizeCategory(cat === "Todos" ? "" : cat) ? "active" : ""
+      }"
+      data-category="${escapeHtml(cat === "Todos" ? "" : cat)}"
     >
       ${escapeHtml(cat)}
     </button>
@@ -143,7 +170,7 @@ function renderCategoryButtons() {
 
 function renderProducts() {
   const term = $("search").value.toLowerCase().trim();
-  const cat = selectedCategory;
+  const cat = normalizeCategory(selectedCategory);
 
   const list = products.filter(p =>
     (
@@ -151,13 +178,13 @@ function renderProducts() {
       (p.brand || "") + " " +
       (p.presentation || "")
     ).toLowerCase().includes(term) &&
-    (!cat || p.category === cat)
+    (!cat || normalizeCategory(p.category) === cat)
   );
 
   $("count").textContent = `${list.length} producto(s)`;
 
   $("catalogTitle").textContent =
-    cat || (term ? "Resultados de búsqueda" : "Todos los productos");
+    selectedCategory || (term ? "Resultados de búsqueda" : "Todos los productos");
 
   $("productGrid").innerHTML = list.map(p => `
     <article class="product">
@@ -167,7 +194,6 @@ function renderProducts() {
       ` : ""}
 
       <div class="details">
-
         <h3>${escapeHtml(p.name)}</h3>
 
         ${p.brand ? `
@@ -188,10 +214,9 @@ function renderProducts() {
         ` : ""}
 
         <div class="product-actions">
-          <button type="button" data-edit="${p.id}">Editar</button>
-          <button type="button" class="secondary" data-delete="${p.id}">Borrar</button>
+          <button type="button" data-edit="${escapeHtml(p.id)}">Editar</button>
+          <button type="button" class="secondary" data-delete="${escapeHtml(p.id)}">Borrar</button>
         </div>
-
       </div>
 
     </article>
@@ -204,18 +229,6 @@ function renderProducts() {
   document.querySelectorAll("[data-delete]").forEach(button => {
     button.onclick = () => deleteProduct(button.dataset.delete);
   });
-}
-
-// PROTEGER TEXTO HTML
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
 }
 
 // BUSCADOR
@@ -256,6 +269,7 @@ $("photo").addEventListener("change", () => {
     $("preview").src = currentPhotoUrl;
     $("preview").classList.remove("hidden");
   } else {
+    $("preview").removeAttribute("src");
     $("preview").classList.add("hidden");
   }
 });
@@ -394,6 +408,7 @@ function editProduct(id) {
     $("preview").src = p.photo_url;
     $("preview").classList.remove("hidden");
   } else {
+    $("preview").removeAttribute("src");
     $("preview").classList.add("hidden");
   }
 
