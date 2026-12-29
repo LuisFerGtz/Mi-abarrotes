@@ -26,7 +26,9 @@ function money(value) {
 }
 
 function normalizeCategory(value) {
-  return String(value || "").trim().toLowerCase();
+  return String(value || "")
+    .trim()
+    .toLowerCase();
 }
 
 function escapeHtml(s) {
@@ -69,8 +71,11 @@ $("signupBtn").addEventListener("click", async () => {
 
   const { error } = await supabase.auth.signUp({ email, password });
 
-  msg("authMsg", error ? error.message :
-    "Cuenta creada. Si Supabase pide confirmar correo, revisa tu bandeja. Después inicia sesión."
+  msg(
+    "authMsg",
+    error
+      ? error.message
+      : "Cuenta creada. Si Supabase pide confirmar correo, revisa tu bandeja. Después inicia sesión."
   );
 });
 
@@ -84,7 +89,9 @@ $("loginBtn").addEventListener("click", async () => {
 
   msg("authMsg", error ? error.message : "Sesión iniciada.");
 
-  if (!error) await refreshSession();
+  if (!error) {
+    await refreshSession();
+  }
 });
 
 // CERRAR SESIÓN
@@ -113,10 +120,10 @@ async function loadProducts() {
   renderProducts();
 }
 
-// CREAR LISTA DE CATEGORÍAS
+// CATEGORÍAS AUTOMÁTICAS
 
-function getCategories() {
-  return [
+function renderCategoryButtons() {
+  const existingCategories = [
     ...new Map(
       products
         .map(p => String(p.category || "").trim())
@@ -124,18 +131,26 @@ function getCategories() {
         .map(cat => [normalizeCategory(cat), cat])
     ).values()
   ].sort((a, b) => a.localeCompare(b, "es"));
-}
 
-// MOSTRAR CATEGORÍAS
+  const allCategories = ["Todos", ...existingCategories];
 
-function renderCategoryButtons() {
-  const allCategories = getCategories();
+  if (
+    selectedCategory &&
+    !existingCategories.some(cat =>
+      normalizeCategory(cat) === normalizeCategory(selectedCategory)
+    )
+  ) {
+    selectedCategory = "";
+  }
 
   $("categoryButtons").innerHTML = allCategories.map(cat => `
     <button
       type="button"
-      class="category-btn"
-      data-category="${escapeHtml(cat)}"
+      class="category-btn ${
+        normalizeCategory(selectedCategory) ===
+        normalizeCategory(cat === "Todos" ? "" : cat) ? "active" : ""
+      }"
+      data-category="${escapeHtml(cat === "Todos" ? "" : cat)}"
     >
       ${escapeHtml(cat)}
     </button>
@@ -144,62 +159,18 @@ function renderCategoryButtons() {
   document.querySelectorAll("[data-category]").forEach(button => {
     button.onclick = () => {
       selectedCategory = button.dataset.category;
-      $("search").value = "";
       $("categoryFilter").value = selectedCategory;
-
+      renderCategoryButtons();
       renderProducts();
     };
   });
 }
 
-// BOTÓN PARA REGRESAR A CATEGORÍAS
-
-function createBackButton() {
-  let button = $("backCategories");
-
-  if (!button) {
-    button = document.createElement("button");
-    button.id = "backCategories";
-    button.type = "button";
-    button.textContent = "← Categorías";
-    button.className = "secondary";
-
-    button.addEventListener("click", () => {
-      selectedCategory = "";
-      $("search").value = "";
-      $("categoryFilter").value = "";
-
-      renderCategoryButtons();
-      renderProducts();
-    });
-
-    $("catalogTitle").parentElement.appendChild(button);
-  }
-
-  return button;
-}
-
-// MOSTRAR PRODUCTOS O CATEGORÍAS
+// MOSTRAR PRODUCTOS
 
 function renderProducts() {
   const term = $("search").value.toLowerCase().trim();
   const cat = normalizeCategory(selectedCategory);
-
-  const showCategories = !cat && !term;
-
-  $("categoryButtons").parentElement.style.display =
-    showCategories ? "" : "none";
-
-  $("productGrid").style.display =
-    showCategories ? "none" : "";
-
-  $("catalogTitle").parentElement.style.display =
-    showCategories ? "none" : "flex";
-
-  if (showCategories) {
-    $("productGrid").innerHTML = "";
-    return;
-  }
 
   const list = products.filter(p =>
     (
@@ -213,16 +184,7 @@ function renderProducts() {
   $("count").textContent = `${list.length} producto(s)`;
 
   $("catalogTitle").textContent =
-    selectedCategory || "Resultados de búsqueda";
-
-  createBackButton().style.display = "";
-
-  if (list.length === 0) {
-    $("productGrid").innerHTML = `
-      <p class="muted">No hay productos en esta categoría.</p>
-    `;
-    return;
-  }
+    selectedCategory || (term ? "Resultados de búsqueda" : "Todos los productos");
 
   $("productGrid").innerHTML = list.map(p => `
     <article class="product">
@@ -277,14 +239,14 @@ $("search").addEventListener("input", renderProducts);
 
 $("categoryFilter").addEventListener("change", () => {
   selectedCategory = $("categoryFilter").value;
+  renderCategoryButtons();
   renderProducts();
 });
 
-// NUEVO PRODUCTO
+// ABRIR FORMULARIO NUEVO
 
 $("addProductBtn").addEventListener("click", () => {
   resetForm();
-
   $("productFormPanel").classList.remove("hidden");
   $("formTitle").textContent = "Nuevo producto";
   $("name").focus();
@@ -316,6 +278,7 @@ $("photo").addEventListener("change", () => {
 
 function resetForm() {
   $("productForm").reset();
+
   $("productId").value = "";
   currentPhotoUrl = null;
 
@@ -345,7 +308,6 @@ $("productForm").addEventListener("submit", async e => {
   const id = $("productId").value;
   const name = $("name").value.trim();
   const price = Number($("price").value);
-
   const cost = $("cost").value === ""
     ? null
     : Number($("cost").value);
@@ -357,6 +319,8 @@ $("productForm").addEventListener("submit", async e => {
 
   let photoUrl = currentPhotoUrl;
   const file = $("photo").files[0];
+
+  // SUBIR FOTO A SUPABASE
 
   if (file) {
     if (!file.type.startsWith("image/")) {
