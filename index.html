@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="es">
 <head>
@@ -6,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#176b45">
   <title>Mi Abarrotes</title>
-
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,21 +13,35 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
   <header class="top">
-    <div>
-      <h1>Mi Abarrotes</h1>
-      <p>Catálogo de productos</p>
+    <div class="brand-row">
+      <button id="menuBtn" class="menu-btn hidden" aria-label="Abrir menú">☰</button>
+      <div>
+        <h1 id="storeTitle">Mi Abarrotes</h1>
+        <p>Catálogo y administración de la tienda</p>
+      </div>
     </div>
-
     <div class="header-actions">
-      <button id="addProductBtn">+ Nuevo</button>
+      <button id="addProductBtn" class="hidden">+ Nuevo</button>
       <button id="logoutBtn" class="secondary hidden">Salir</button>
     </div>
   </header>
 
-  <main>
+  <div id="menuOverlay" class="menu-overlay hidden"></div>
 
+  <nav id="sideMenu" class="side-menu hidden">
+    <div class="menu-brand">
+      <strong>Mi Abarrotes</strong>
+      <small>Panel de administración</small>
+    </div>
+    <button id="navHome" class="menu-item">⌂ <span>Inicio</span></button>
+    <button id="navCategories" class="menu-item">▦ <span>Categorías</span></button>
+    <button id="navProducts" class="menu-item">▣ <span>Productos</span></button>
+    <button id="navFiado" class="menu-item">▤ <span>Fiado</span></button>
+    <button id="navSettings" class="menu-item">⚙ <span>Configuración</span></button>
+  </nav>
+
+  <main>
     <section id="authPanel" class="panel">
       <h2>Entrar a tu catálogo</h2>
       <p>Usa el mismo correo y contraseña en tu celular y computadora.</p>
@@ -52,17 +64,23 @@
 
     <section id="appPanel" class="hidden">
 
-      <section class="catalog">
+      <section id="catalogView" class="catalog">
+        <div class="welcome-panel">
+          <div>
+            <small>Tu negocio, organizado</small>
+            <h2>Inicio</h2>
+            <p>Consulta tus categorías y administra los productos de tu tienda.</p>
+          </div>
+          <div class="welcome-icon">🛒</div>
+        </div>
 
         <div class="search-box">
           <input id="search" type="search" placeholder="🔍 Buscar productos...">
         </div>
 
-        <div class="category-section">
+        <div class="category-section" id="categorySection">
           <h2>Categorías</h2>
-
-          <div id="categoryButtons" class="category-buttons">
-          </div>
+          <div id="categoryButtons" class="category-buttons"></div>
         </div>
 
         <div class="catalog-heading">
@@ -84,15 +102,12 @@
         </select>
 
         <div id="productGrid" class="grid"></div>
-
       </section>
 
       <section id="productFormPanel" class="panel hidden">
-
         <h2 id="formTitle">Nuevo producto</h2>
 
         <form id="productForm">
-
           <input id="productId" type="hidden">
 
           <label>Nombre del producto *
@@ -122,7 +137,6 @@
           </label>
 
           <div class="two">
-
             <label>Precio de compra ($)
               <input id="cost" type="number" min="0" step="0.01" placeholder="Opcional">
             </label>
@@ -130,7 +144,6 @@
             <label>Precio de venta ($) *
               <input id="price" type="number" min="0" step="0.01" required placeholder="25.00">
             </label>
-
           </div>
 
           <label>Foto del producto (opcional)
@@ -145,25 +158,83 @@
           </div>
 
           <p id="formMsg" class="message"></p>
+        </form>
+      </section>
 
+      <section id="fiadoView" class="hidden">
+        <div class="section-intro">
+          <small>Control de cuentas</small>
+          <h2>Fiado</h2>
+          <p>Registra lo que debe cada cliente. Los movimientos se suman automáticamente.</p>
+        </div>
+
+        <div class="fiado-total-panel">
+          <span>Total pendiente de todos los clientes</span>
+          <strong id="fiadoTotal">$0.00</strong>
+        </div>
+
+        <form id="addCustomerForm" class="panel add-customer-form">
+          <label>Agregar cliente
+            <input id="customerName" required maxlength="100" placeholder="Nombre del cliente, por ejemplo Lula">
+          </label>
+          <button type="submit">+ Agregar cliente</button>
+          <p id="fiadoMsg" class="message"></p>
         </form>
 
+        <input id="fiadoSearch" type="search" placeholder="🔍 Buscar cliente..." class="fiado-search">
+
+        <div id="fiadoList" class="fiado-list"></div>
+      </section>
+
+      <section id="settingsView" class="hidden">
+        <div class="section-intro">
+          <small>Personaliza tu panel</small>
+          <h2>Configuración</h2>
+          <p>Adapta Mi Abarrotes a los colores y estilo de tu tienda.</p>
+        </div>
+
+        <div class="panel settings-panel">
+          <label>Nombre que aparece en el panel
+            <input id="storeName" maxlength="50" placeholder="Mi Abarrotes">
+          </label>
+
+          <label>Color principal
+            <input id="themeColor" type="color" value="#176b45" class="color-input">
+          </label>
+
+          <label>Color de fondo
+            <select id="themeBackground">
+              <option value="#f3f6f4">Gris claro</option>
+              <option value="#fffaf0">Crema</option>
+              <option value="#eef4ff">Azul claro</option>
+              <option value="#f5efff">Lila claro</option>
+              <option value="#ffffff">Blanco</option>
+            </select>
+          </label>
+
+          <label class="toggle-label">
+            <input id="darkMode" type="checkbox">
+            Activar modo oscuro
+          </label>
+
+          <div class="buttons">
+            <button id="saveSettings" type="button">Guardar configuración</button>
+            <button id="resetSettings" type="button" class="secondary">Restaurar diseño</button>
+          </div>
+
+          <p id="settingsMsg" class="message"></p>
+          <p class="muted">Estas preferencias se guardan en este navegador y dispositivo.</p>
+        </div>
       </section>
 
     </section>
-
   </main>
 
   <footer>
-  Tu catálogo privado · Precios en pesos mexicanos
-  <div style="margin-top: 8px; font-size: 11px; color: #9aa59e;">
-    Desarrollado por Luis Padilla
-    <br>
-    Contacto: 449-549-3716
-  </div>
-</footer>
+    Tu catálogo privado · Precios en pesos mexicanos
+    <div class="footer-credit">Desarrollado por Luis Padilla</div>
+  </footer>
 
   <script type="module" src="app.js"></script>
-
 </body>
 </html>
