@@ -1,4 +1,3 @@
-
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 const SUPABASE_URL = "https://mptfffjhyliwtnroqkrn.supabase.co";
@@ -26,9 +25,7 @@ function money(value) {
 }
 
 function normalizeCategory(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase();
+  return String(value || "").trim().toLowerCase();
 }
 
 function escapeHtml(s) {
@@ -52,9 +49,11 @@ async function refreshSession() {
   $("appPanel").classList.toggle("hidden", !currentUser);
   $("logoutBtn").classList.toggle("hidden", !currentUser);
   $("addProductBtn").classList.toggle("hidden", !currentUser);
+  $("menuBtn").classList.toggle("hidden", !currentUser);
 
   if (currentUser) {
     await loadProducts();
+    await loadFiado();
   }
 }
 
@@ -246,6 +245,7 @@ $("categoryFilter").addEventListener("change", () => {
 // ABRIR FORMULARIO NUEVO
 
 $("addProductBtn").addEventListener("click", () => {
+  showView("catalogView");
   resetForm();
   $("productFormPanel").classList.remove("hidden");
   $("formTitle").textContent = "Nuevo producto";
@@ -463,3 +463,374 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js");
   });
 }
+
+// NAVEGACIÓN DEL MENÚ
+
+function showView(view) {
+  ["catalogView", "fiadoView", "settingsView"].forEach(id =>
+    $(id)?.classList.add("hidden")
+  );
+
+  $(view)?.classList.remove("hidden");
+
+  $("sideMenu")?.classList.add("hidden");
+  $("menuOverlay")?.classList.add("hidden");
+
+  if (view === "catalogView") {
+    renderCategoryButtons();
+    renderProducts();
+  }
+}
+
+$("menuBtn")?.addEventListener("click", () => {
+  $("sideMenu").classList.toggle("hidden");
+  $("menuOverlay").classList.toggle("hidden");
+});
+
+$("menuOverlay")?.addEventListener("click", () => {
+  $("sideMenu").classList.add("hidden");
+  $("menuOverlay").classList.add("hidden");
+});
+
+$("navHome")?.addEventListener("click", () => showView("catalogView"));
+
+$("navCategories")?.addEventListener("click", () => {
+  showView("catalogView");
+  $("categorySection")?.scrollIntoView({behavior:"smooth"});
+});
+
+$("navProducts")?.addEventListener("click", () => {
+  showView("catalogView");
+  $("search")?.focus();
+  $("productGrid")?.scrollIntoView({behavior:"smooth"});
+});
+
+$("navFiado")?.addEventListener("click", () => showView("fiadoView"));
+
+$("navSettings")?.addEventListener("click", () => showView("settingsView"));
+
+// FIADO: CLIENTES Y MOVIMIENTOS
+
+let fiadoCustomers = [];
+let fiadoEntries = [];
+
+async function loadFiado() {
+  if (!currentUser || !$("fiadoList")) return;
+
+  const c = await supabase
+    .from("fiado_customers")
+    .select("*")
+    .order("name");
+
+  const e = await supabase
+    .from("fiado_entries")
+    .select("*")
+    .order("created_at", {ascending:false});
+
+  if (c.error || e.error) {
+    $("fiadoMsg").textContent =
+      "No pude cargar fiado. Ejecuta el SQL de fiado en Supabase y revisa permisos.";
+
+    $("fiadoMsg").style.color = "#b42318";
+    return;
+  }
+
+  fiadoCustomers = c.data || [];
+  fiadoEntries = e.data || [];
+
+  renderFiado();
+}
+
+function customerBalance(customerId) {
+  return fiadoEntries
+    .filter(x => x.customer_id === customerId && !x.paid)
+    .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+}
+
+function renderFiado() {
+  const term = ($("fiadoSearch")?.value || "").trim().toLowerCase();
+
+  const list = fiadoCustomers.filter(c =>
+    c.name.toLowerCase().includes(term)
+  );
+
+  const total = fiadoCustomers.reduce(
+    (sum,c) => sum + customerBalance(c.id),
+    0
+  );
+
+  $("fiadoTotal").textContent = money(total);
+
+  $("fiadoList").innerHTML = list.map(c => {
+    const entries = fiadoEntries.filter(x => x.customer_id === c.id);
+    const due = entries.filter(x => !x.paid);
+    const balance = customerBalance(c.id);
+
+    return `<article class="fiado-card">
+      <div class="fiado-card-head">
+        <div>
+          <h3>${escapeHtml(c.name)}</h3>
+          <p class="muted">${due.length} movimiento(s) pendiente(s)</p>
+        </div>
+        <strong class="fiado-balance">${money(balance)}</strong>
+      </div>
+
+      <div class="fiado-add-row">
+        <input type="number" min="0.01" step="0.01"
+          id="amount-${c.id}" placeholder="Importe $">
+
+        <input id="note-${c.id}"
+          placeholder="Nota (opcional, ej. mandado)">
+
+        <button data-addfiado="${c.id}">Anotar</button>
+      </div>
+
+      ${entries.length ? `
+        <details>
+          <summary>Ver historial (${entries.length})</summary>
+          <div class="fiado-history">
+            ${entries.map(x => `
+              <div class="history-row">
+                <span>
+                  ${escapeHtml(x.note || "Fiado")}
+                  <small>
+                    ${new Date(x.created_at).toLocaleDateString("es-MX")}
+                    ${x.paid ? " · PAGADO" : " · PENDIENTE"}
+                  </small>
+                </span>
+                <b>${money(x.amount)}</b>
+              </div>
+            `).join("")}
+          </div>
+        </details>
+      ` : `<p class="muted">Sin movimientos todavía.</p>`}
+
+      ${balance > 0
+        ? `<button class="secondary pay-btn" data-payfiado="${c.id}">Marcar saldo pagado</button>`
+        : `<span class="paid-tag">Cuenta al corriente</span>`}
+
+      <button class="secondary small-btn" data-deletecustomer="${c.id}">
+        Eliminar cliente
+      </button>
+    </article>`;
+  }).join("") || `<p class="muted">No hay clientes con ese nombre.</p>`;
+
+  document.querySelectorAll("[data-addfiado]").forEach(b =>
+    b.onclick = () => addFiado(b.dataset.addfiado)
+  );
+
+  document.querySelectorAll("[data-payfiado]").forEach(b =>
+    b.onclick = () => payFiado(b.dataset.payfiado)
+  );
+
+  document.querySelectorAll("[data-deletecustomer]").forEach(b =>
+    b.onclick = () => deleteFiadoCustomer(b.dataset.deletecustomer)
+  );
+}
+
+$("fiadoSearch")?.addEventListener("input", renderFiado);
+
+$("addCustomerForm")?.addEventListener("submit", async e => {
+  e.preventDefault();
+
+  const name = $("customerName").value.trim();
+
+  if (!name || !currentUser) return;
+
+  const {error} = await supabase
+    .from("fiado_customers")
+    .insert({user_id:currentUser.id,name});
+
+  if (error) {
+    $("fiadoMsg").textContent = error.message;
+    $("fiadoMsg").style.color="#b42318";
+    return;
+  }
+
+  $("customerName").value = "";
+  $("fiadoMsg").textContent = "Cliente agregado.";
+
+  await loadFiado();
+});
+
+async function addFiado(id) {
+  const amount = Number($(`amount-${id}`).value);
+  const note = $(`note-${id}`).value.trim();
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Escribe un importe válido.");
+    return;
+  }
+
+  const {error} = await supabase
+    .from("fiado_entries")
+    .insert({
+      user_id:currentUser.id,
+      customer_id:id,
+      amount,
+      note
+    });
+
+  if (error) {
+    alert("No se pudo anotar: " + error.message);
+    return;
+  }
+
+  await loadFiado();
+}
+
+async function payFiado(id) {
+  if (!confirm(
+    "¿Marcar como pagados todos los movimientos pendientes de este cliente? Se conservará el historial."
+  )) return;
+
+  const {error} = await supabase
+    .from("fiado_entries")
+    .update({
+      paid:true,
+      paid_at:new Date().toISOString()
+    })
+    .eq("customer_id",id)
+    .eq("user_id",currentUser.id)
+    .eq("paid",false);
+
+  if (error) {
+    alert("No se pudo marcar como pagado: " + error.message);
+    return;
+  }
+
+  await loadFiado();
+}
+
+async function deleteFiadoCustomer(id) {
+  if (!confirm("¿Eliminar este cliente y su historial de fiado?")) return;
+
+  const {error} = await supabase
+    .from("fiado_customers")
+    .delete()
+    .eq("id",id)
+    .eq("user_id",currentUser.id);
+
+  if (error) {
+    alert("No se pudo eliminar: " + error.message);
+    return;
+  }
+
+  await loadFiado();
+}
+
+// CONFIGURACIÓN VISUAL
+
+const themeDefaults = {
+  color:"#176b45",
+  background:"#f3f6f4",
+  dark:false,
+  storeName:"Mi Abarrotes"
+};
+
+function loadTheme() {
+  let t = {...themeDefaults};
+
+  try {
+    t = {
+      ...t,
+      ...JSON.parse(localStorage.getItem("miAbarrotesTheme") || "{}")
+    };
+  } catch {}
+
+  applyTheme(t);
+
+  if ($("themeColor")) $("themeColor").value = t.color;
+  if ($("themeBackground")) $("themeBackground").value = t.background;
+  if ($("darkMode")) $("darkMode").checked = !!t.dark;
+  if ($("storeName")) $("storeName").value = t.storeName || "Mi Abarrotes";
+}
+
+function applyTheme(t) {
+  document.documentElement.style.setProperty(
+    "--green",
+    t.color || themeDefaults.color
+  );
+
+  document.documentElement.style.setProperty(
+    "--green-dark",
+    shadeColor(t.color || themeDefaults.color, -18)
+  );
+
+  document.documentElement.style.setProperty(
+    "--background",
+    t.dark ? "#151a17" : (t.background || themeDefaults.background)
+  );
+
+  document.documentElement.style.setProperty(
+    "--white",
+    t.dark ? "#202722" : "#ffffff"
+  );
+
+  document.documentElement.style.setProperty(
+    "--text",
+    t.dark ? "#e6eee8" : "#24352a"
+  );
+
+  document.documentElement.style.setProperty(
+    "--muted",
+    t.dark ? "#aab7ad" : "#718078"
+  );
+
+  document.documentElement.style.setProperty(
+    "--border",
+    t.dark ? "#354239" : "#e0e8e2"
+  );
+
+  document.documentElement.style.setProperty(
+    "--green-light",
+    t.dark ? "#263b2d" : "#e8f4ec"
+  );
+
+  if ($("storeTitle")) {
+    $("storeTitle").textContent = t.storeName || "Mi Abarrotes";
+  }
+
+  const meta = document.querySelector('meta[name="theme-color"]');
+
+  if (meta) {
+    meta.setAttribute("content", t.color || themeDefaults.color);
+  }
+}
+
+function shadeColor(hex, amount) {
+  const n = parseInt(String(hex).replace("#",""),16);
+
+  if (!Number.isFinite(n)) return "#105334";
+
+  const r = Math.max(0,Math.min(255,(n>>16)+amount));
+  const g = Math.max(0,Math.min(255,((n>>8)&255)+amount));
+  const b = Math.max(0,Math.min(255,(n&255)+amount));
+
+  return "#" + (1<<24 | r<<16 | g<<8 | b).toString(16).slice(1);
+}
+
+$("saveSettings")?.addEventListener("click", () => {
+  const t = {
+    color:$("themeColor").value,
+    background:$("themeBackground").value,
+    dark:$("darkMode").checked,
+    storeName:$("storeName").value.trim() || "Mi Abarrotes"
+  };
+
+  localStorage.setItem("miAbarrotesTheme",JSON.stringify(t));
+
+  applyTheme(t);
+
+  $("settingsMsg").textContent =
+    "Configuración guardada en este dispositivo.";
+});
+
+$("resetSettings")?.addEventListener("click", () => {
+  localStorage.removeItem("miAbarrotesTheme");
+  loadTheme();
+
+  $("settingsMsg").textContent = "Diseño restaurado.";
+});
+
+loadTheme();
