@@ -16,6 +16,7 @@ let fiadoCustomers = [];
 let fiadoEntries = [];
 let adminUsers = [];
 let isOwner = false;
+let currentView = "catalogView";
 
 function msg(id, text, error = false) {
   if (!$(id)) return;
@@ -61,6 +62,7 @@ async function refreshSession() {
     await loadProducts();
     await loadFiado();
     await loadAdminUsers();
+    showView(currentView);
   } else {
     isOwner = false;
     adminUsers = [];
@@ -250,11 +252,24 @@ $("categoryFilter").addEventListener("change", () => {
   renderProducts();
 });
 
-// ABRIR FORMULARIO NUEVO
+// BOTÓN SUPERIOR: NUEVO PRODUCTO O NUEVO CLIENTE
 
 $("addProductBtn").addEventListener("click", () => {
+  if (currentView === "fiadoView") {
+    $("addCustomerPanel").classList.remove("hidden");
+    $("customerName").focus();
+
+    $("addCustomerPanel").scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+
+    return;
+  }
+
   showView("catalogView");
   resetForm();
+
   $("productFormPanel").classList.remove("hidden");
   $("formTitle").textContent = "Nuevo producto";
   $("name").focus();
@@ -299,7 +314,7 @@ function resetForm() {
   $("productFormPanel").classList.add("hidden");
 }
 
-// CANCELAR
+// CANCELAR PRODUCTO
 
 $("cancelBtn").onclick = resetForm;
 
@@ -463,6 +478,8 @@ if ("serviceWorker" in navigator) {
 // NAVEGACIÓN DEL MENÚ
 
 function showView(view) {
+  currentView = view;
+
   [
     "catalogView",
     "fiadoView",
@@ -471,15 +488,26 @@ function showView(view) {
   ].forEach(id => $(id)?.classList.add("hidden"));
 
   $("productFormPanel")?.classList.add("hidden");
+  $("addCustomerPanel")?.classList.add("hidden");
 
   $(view)?.classList.remove("hidden");
 
   $("sideMenu")?.classList.add("hidden");
   $("menuOverlay")?.classList.add("hidden");
 
+  const addButton = $("addProductBtn");
+
   if (view === "catalogView") {
+    addButton.textContent = "+ Nuevo producto";
+    addButton.classList.remove("hidden");
     renderCategoryButtons();
     renderProducts();
+  } else if (view === "fiadoView") {
+    addButton.textContent = "+ Nuevo cliente";
+    addButton.classList.remove("hidden");
+    renderFiado();
+  } else {
+    addButton.classList.add("hidden");
   }
 
   if (view === "adminView" && isOwner) {
@@ -537,7 +565,7 @@ async function loadFiado() {
 
   if (c.error || e.error) {
     $("fiadoMsg").textContent =
-      "No pude cargar fiado. Ejecuta el SQL de fiado en Supabase y revisa permisos.";
+      "No pude cargar fiado. Revisa las tablas y permisos de Supabase.";
 
     $("fiadoMsg").style.color = "#b42318";
     return;
@@ -549,11 +577,19 @@ async function loadFiado() {
   renderFiado();
 }
 
+// CALCULAR SALDO PENDIENTE
+
 function customerBalance(customerId) {
   return fiadoEntries
     .filter(x => x.customer_id === customerId && !x.paid)
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+    .reduce((sum, x) => {
+      const amount = Number(x.amount || 0);
+      const paidAmount = Number(x.paid_amount || 0);
+      return sum + Math.max(0, amount - paidAmount);
+    }, 0);
 }
+
+// MOSTRAR CLIENTES Y SUS CUENTAS
 
 function renderFiado() {
   const term = ($("fiadoSearch")?.value || "").trim().toLowerCase();
@@ -571,7 +607,7 @@ function renderFiado() {
 
   $("fiadoList").innerHTML = list.map(c => {
     const entries = fiadoEntries.filter(x => x.customer_id === c.id);
-    const due = entries.filter(x => !x.paid);
+    const due = entries.filter(x => !x.paid && customerBalanceForEntry(x) > 0);
     const balance = customerBalance(c.id);
 
     return `<article class="fiado-card">
@@ -593,29 +629,60 @@ function renderFiado() {
         <button data-addfiado="${c.id}">Anotar</button>
       </div>
 
+      ${balance > 0 ? `
+        <div class="fiado-add-row">
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            max="${balance.toFixed(2)}"
+            id="payment-${c.id}"
+            placeholder="Cantidad del abono"
+          >
+          <button type="button" data-payfiado="${c.id}">
+            Registrar abono
+          </button>
+        </div>
+        <p class="muted">Puedes abonar una parte o liquidar todo el saldo.</p>
+      ` : `<span class="paid-tag">Cuenta al corriente</span>`}
+
       ${entries.length ? `
         <details>
           <summary>Ver historial (${entries.length})</summary>
           <div class="fiado-history">
-            ${entries.map(x => `
-              <div class="history-row">
-                <span>
-                  ${escapeHtml(x.note || "Fiado")}
-                  <small>
-                    ${new Date(x.created_at).toLocaleDateString("es-MX")}
-                    ${x.paid ? " · PAGADO" : " · PENDIENTE"}
-                  </small>
-                </span>
-                <b>${money(x.amount)}</b>
-              </div>
-            `).join("")}
+            ${entries.map(x => {
+              const amount = Number(x.amount || 0);
+              const paidAmount = Number(x.paid_amount || 0);
+              const remaining = x.paid
+                ? 0
+                : Math.max(0, amount - paidAmount);
+
+              let status = "PENDIENTE";
+
+              if (x.paid || remaining <= 0) {
+                status = "PAGADO";
+              } else if (paidAmount > 0) {
+                status = "ABONO PARCIAL";
+              }
+
+              return `
+                <div class="history-row">
+                  <span>
+                    ${escapeHtml(x.note || "Fiado")}
+                    <small>
+                      ${new Date(x.created_at).toLocaleDateString("es-MX")}
+                      · ${status}
+                      ${paidAmount > 0 ? ` · Abonado: ${money(paidAmount)}` : ""}
+                      ${remaining > 0 && paidAmount > 0 ? ` · Restante: ${money(remaining)}` : ""}
+                    </small>
+                  </span>
+                  <b>${money(x.amount)}</b>
+                </div>
+              `;
+            }).join("")}
           </div>
         </details>
       ` : `<p class="muted">Sin movimientos todavía.</p>`}
-
-      ${balance > 0
-        ? `<button class="secondary pay-btn" data-payfiado="${c.id}">Marcar saldo pagado</button>`
-        : `<span class="paid-tag">Cuenta al corriente</span>`}
 
       <button class="secondary small-btn" data-deletecustomer="${c.id}">
         Eliminar cliente
@@ -636,7 +703,18 @@ function renderFiado() {
   );
 }
 
+function customerBalanceForEntry(entry) {
+  const amount = Number(entry.amount || 0);
+  const paidAmount = Number(entry.paid_amount || 0);
+
+  if (entry.paid) return 0;
+
+  return Math.max(0, amount - paidAmount);
+}
+
 $("fiadoSearch")?.addEventListener("input", renderFiado);
+
+// AGREGAR CLIENTE
 
 $("addCustomerForm")?.addEventListener("submit", async e => {
   e.preventDefault();
@@ -650,16 +728,26 @@ $("addCustomerForm")?.addEventListener("submit", async e => {
     .insert({ user_id: currentUser.id, name });
 
   if (error) {
-    $("fiadoMsg").textContent = error.message;
-    $("fiadoMsg").style.color = "#b42318";
+    msg("fiadoMsg", error.message, true);
     return;
   }
 
   $("customerName").value = "";
-  $("fiadoMsg").textContent = "Cliente agregado.";
+  $("addCustomerPanel").classList.add("hidden");
+
+  msg("fiadoMsg", "Cliente agregado correctamente.");
 
   await loadFiado();
 });
+
+// CANCELAR NUEVO CLIENTE
+
+$("cancelCustomerBtn")?.addEventListener("click", () => {
+  $("addCustomerForm").reset();
+  $("addCustomerPanel").classList.add("hidden");
+});
+
+// ANOTAR FIADO
 
 async function addFiado(id) {
   const amount = Number($(`amount-${id}`).value);
@@ -676,6 +764,8 @@ async function addFiado(id) {
       user_id: currentUser.id,
       customer_id: id,
       amount,
+      paid_amount: 0,
+      paid: false,
       note
     });
 
@@ -687,28 +777,76 @@ async function addFiado(id) {
   await loadFiado();
 }
 
+// REGISTRAR ABONO PARCIAL O LIQUIDAR SALDO
+
 async function payFiado(id) {
-  if (!confirm(
-    "¿Marcar como pagados todos los movimientos pendientes de este cliente? Se conservará el historial."
-  )) return;
+  const input = $(`payment-${id}`);
+  const payment = Number(input?.value);
 
-  const { error } = await supabase
-    .from("fiado_entries")
-    .update({
-      paid: true,
-      paid_at: new Date().toISOString()
-    })
-    .eq("customer_id", id)
-    .eq("user_id", currentUser.id)
-    .eq("paid", false);
+  const balance = customerBalance(id);
 
-  if (error) {
-    alert("No se pudo marcar como pagado: " + error.message);
+  if (!Number.isFinite(payment) || payment <= 0) {
+    alert("Escribe una cantidad válida para el abono.");
     return;
   }
 
+  if (payment > balance + 0.001) {
+    alert(`El abono no puede ser mayor al saldo pendiente de ${money(balance)}.`);
+    return;
+  }
+
+  if (!confirm(`¿Registrar un abono de ${money(payment)}?`)) {
+    return;
+  }
+
+  // Se aplica primero a los fiados más antiguos.
+  const pendingEntries = fiadoEntries
+    .filter(x => x.customer_id === id && !x.paid)
+    .slice()
+    .sort((a, b) =>
+      new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+    );
+
+  let remainingPayment = Math.round(payment * 100);
+
+  for (const entry of pendingEntries) {
+    if (remainingPayment <= 0) break;
+
+    const amountCents = Math.round(Number(entry.amount || 0) * 100);
+    const alreadyPaidCents = Math.round(Number(entry.paid_amount || 0) * 100);
+    const dueCents = Math.max(0, amountCents - alreadyPaidCents);
+
+    if (dueCents <= 0) continue;
+
+    const appliedCents = Math.min(remainingPayment, dueCents);
+    const newPaidCents = alreadyPaidCents + appliedCents;
+    const isPaid = newPaidCents >= amountCents;
+
+    const { error } = await supabase
+      .from("fiado_entries")
+      .update({
+        paid_amount: newPaidCents / 100,
+        paid: isPaid,
+        paid_at: isPaid ? new Date().toISOString() : null
+      })
+      .eq("id", entry.id)
+      .eq("user_id", currentUser.id);
+
+    if (error) {
+      alert("No se pudo registrar el abono: " + error.message);
+      await loadFiado();
+      return;
+    }
+
+    remainingPayment -= appliedCents;
+  }
+
   await loadFiado();
+
+  alert(`Abono de ${money(payment)} registrado correctamente.`);
 }
+
+// ELIMINAR CLIENTE
 
 async function deleteFiadoCustomer(id) {
   if (!confirm("¿Eliminar este cliente y su historial de fiado?")) return;
