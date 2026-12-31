@@ -1,3 +1,4 @@
+
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 const SUPABASE_URL = "https://mptfffjhyliwtnroqkrn.supabase.co";
@@ -11,8 +12,13 @@ let currentUser = null;
 let products = [];
 let currentPhotoUrl = null;
 let selectedCategory = "";
+let fiadoCustomers = [];
+let fiadoEntries = [];
+let adminUsers = [];
+let isOwner = false;
 
 function msg(id, text, error = false) {
+  if (!$ (id)) return;
   $(id).textContent = text;
   $(id).style.color = error ? "#b42318" : "#176b45";
 }
@@ -54,6 +60,12 @@ async function refreshSession() {
   if (currentUser) {
     await loadProducts();
     await loadFiado();
+    await loadAdminUsers();
+  } else {
+    isOwner = false;
+    adminUsers = [];
+    $("navAdmin")?.classList.add("hidden");
+    $("adminView")?.classList.add("hidden");
   }
 }
 
@@ -320,8 +332,6 @@ $("productForm").addEventListener("submit", async e => {
   let photoUrl = currentPhotoUrl;
   const file = $("photo").files[0];
 
-  // SUBIR FOTO A SUPABASE
-
   if (file) {
     if (!file.type.startsWith("image/")) {
       msg("formMsg", "El archivo debe ser una imagen.", true);
@@ -448,14 +458,6 @@ async function deleteProduct(id) {
   await loadProducts();
 }
 
-// SESIÓN
-
-supabase.auth.onAuthStateChange(() => {
-  setTimeout(refreshSession, 0);
-});
-
-refreshSession();
-
 // APLICACIÓN INSTALABLE
 
 if ("serviceWorker" in navigator) {
@@ -467,9 +469,14 @@ if ("serviceWorker" in navigator) {
 // NAVEGACIÓN DEL MENÚ
 
 function showView(view) {
-  ["catalogView", "fiadoView", "settingsView"].forEach(id =>
-    $(id)?.classList.add("hidden")
-  );
+  [
+    "catalogView",
+    "fiadoView",
+    "settingsView",
+    "adminView"
+  ].forEach(id => $(id)?.classList.add("hidden"));
+
+  $("productFormPanel")?.classList.add("hidden");
 
   $(view)?.classList.remove("hidden");
 
@@ -479,6 +486,10 @@ function showView(view) {
   if (view === "catalogView") {
     renderCategoryButtons();
     renderProducts();
+  }
+
+  if (view === "adminView" && isOwner) {
+    renderAdminUsers();
   }
 }
 
@@ -496,23 +507,26 @@ $("navHome")?.addEventListener("click", () => showView("catalogView"));
 
 $("navCategories")?.addEventListener("click", () => {
   showView("catalogView");
-  $("categorySection")?.scrollIntoView({behavior:"smooth"});
+  $("categorySection")?.scrollIntoView({ behavior: "smooth" });
 });
 
 $("navProducts")?.addEventListener("click", () => {
   showView("catalogView");
   $("search")?.focus();
-  $("productGrid")?.scrollIntoView({behavior:"smooth"});
+  $("productGrid")?.scrollIntoView({ behavior: "smooth" });
 });
 
 $("navFiado")?.addEventListener("click", () => showView("fiadoView"));
 
 $("navSettings")?.addEventListener("click", () => showView("settingsView"));
 
-// FIADO: CLIENTES Y MOVIMIENTOS
+$("navAdmin")?.addEventListener("click", () => {
+  if (!isOwner) return;
+  showView("adminView");
+  loadAdminUsers();
+});
 
-let fiadoCustomers = [];
-let fiadoEntries = [];
+// FIADO: CLIENTES Y MOVIMIENTOS
 
 async function loadFiado() {
   if (!currentUser || !$("fiadoList")) return;
@@ -525,7 +539,7 @@ async function loadFiado() {
   const e = await supabase
     .from("fiado_entries")
     .select("*")
-    .order("created_at", {ascending:false});
+    .order("created_at", { ascending: false });
 
   if (c.error || e.error) {
     $("fiadoMsg").textContent =
@@ -555,7 +569,7 @@ function renderFiado() {
   );
 
   const total = fiadoCustomers.reduce(
-    (sum,c) => sum + customerBalance(c.id),
+    (sum, c) => sum + customerBalance(c.id),
     0
   );
 
@@ -637,13 +651,13 @@ $("addCustomerForm")?.addEventListener("submit", async e => {
 
   if (!name || !currentUser) return;
 
-  const {error} = await supabase
+  const { error } = await supabase
     .from("fiado_customers")
-    .insert({user_id:currentUser.id,name});
+    .insert({ user_id: currentUser.id, name });
 
   if (error) {
     $("fiadoMsg").textContent = error.message;
-    $("fiadoMsg").style.color="#b42318";
+    $("fiadoMsg").style.color = "#b42318";
     return;
   }
 
@@ -662,11 +676,11 @@ async function addFiado(id) {
     return;
   }
 
-  const {error} = await supabase
+  const { error } = await supabase
     .from("fiado_entries")
     .insert({
-      user_id:currentUser.id,
-      customer_id:id,
+      user_id: currentUser.id,
+      customer_id: id,
       amount,
       note
     });
@@ -684,15 +698,15 @@ async function payFiado(id) {
     "¿Marcar como pagados todos los movimientos pendientes de este cliente? Se conservará el historial."
   )) return;
 
-  const {error} = await supabase
+  const { error } = await supabase
     .from("fiado_entries")
     .update({
-      paid:true,
-      paid_at:new Date().toISOString()
+      paid: true,
+      paid_at: new Date().toISOString()
     })
-    .eq("customer_id",id)
-    .eq("user_id",currentUser.id)
-    .eq("paid",false);
+    .eq("customer_id", id)
+    .eq("user_id", currentUser.id)
+    .eq("paid", false);
 
   if (error) {
     alert("No se pudo marcar como pagado: " + error.message);
@@ -705,11 +719,11 @@ async function payFiado(id) {
 async function deleteFiadoCustomer(id) {
   if (!confirm("¿Eliminar este cliente y su historial de fiado?")) return;
 
-  const {error} = await supabase
+  const { error } = await supabase
     .from("fiado_customers")
     .delete()
-    .eq("id",id)
-    .eq("user_id",currentUser.id);
+    .eq("id", id)
+    .eq("user_id", currentUser.id);
 
   if (error) {
     alert("No se pudo eliminar: " + error.message);
@@ -719,17 +733,91 @@ async function deleteFiadoCustomer(id) {
   await loadFiado();
 }
 
+// PANEL DEL PROPIETARIO
+
+async function loadAdminUsers() {
+  if (!currentUser) return;
+
+  $("adminMsg").textContent = "Verificando permisos...";
+
+  const { data, error } = await supabase.functions.invoke(
+    "admin-panel",
+    {
+      body: { action: "list_users" }
+    }
+  );
+
+  if (error || data?.error) {
+    isOwner = false;
+    adminUsers = [];
+
+    $("navAdmin")?.classList.add("hidden");
+    $("adminView")?.classList.add("hidden");
+
+    if (data?.error) {
+      console.error("Administración:", data.error);
+    }
+
+    return;
+  }
+
+  isOwner = true;
+  adminUsers = data.users || [];
+
+  $("navAdmin")?.classList.remove("hidden");
+  $("adminCount").textContent =
+    `${adminUsers.length} usuario(s) registrado(s)`;
+
+  renderAdminUsers();
+}
+
+function renderAdminUsers() {
+  if (!isOwner) return;
+
+  $("adminCount").textContent =
+    `${adminUsers.length} usuario(s) registrado(s)`;
+
+  $("adminUsers").innerHTML = adminUsers.map(user => {
+    const suspended = user.banned_until &&
+      new Date(user.banned_until).getTime() > Date.now();
+
+    const registered = user.created_at
+      ? new Date(user.created_at).toLocaleDateString("es-MX")
+      : "No disponible";
+
+    const lastAccess = user.last_sign_in_at
+      ? new Date(user.last_sign_in_at).toLocaleString("es-MX")
+      : "Nunca ha iniciado sesión";
+
+    return `
+      <article class="panel" style="margin-top:12px">
+        <h3>${escapeHtml(user.email || "Sin correo")}</h3>
+        <p class="muted">Fecha de registro: ${registered}</p>
+        <p class="muted">Último acceso: ${lastAccess}</p>
+        <p>
+          Estado:
+          <strong>${suspended ? "Suspendida" : "Activa"}</strong>
+        </p>
+      </article>
+    `;
+  }).join("") || "<p>No hay usuarios registrados.</p>";
+
+  $("adminMsg").textContent = "";
+}
+
+$("refreshAdminBtn")?.addEventListener("click", loadAdminUsers);
+
 // CONFIGURACIÓN VISUAL
 
 const themeDefaults = {
-  color:"#176b45",
-  background:"#f3f6f4",
-  dark:false,
-  storeName:"Mi Abarrotes"
+  color: "#176b45",
+  background: "#f3f6f4",
+  dark: false,
+  storeName: "Mi Abarrotes"
 };
 
 function loadTheme() {
-  let t = {...themeDefaults};
+  let t = { ...themeDefaults };
 
   try {
     t = {
@@ -799,26 +887,26 @@ function applyTheme(t) {
 }
 
 function shadeColor(hex, amount) {
-  const n = parseInt(String(hex).replace("#",""),16);
+  const n = parseInt(String(hex).replace("#", ""), 16);
 
   if (!Number.isFinite(n)) return "#105334";
 
-  const r = Math.max(0,Math.min(255,(n>>16)+amount));
-  const g = Math.max(0,Math.min(255,((n>>8)&255)+amount));
-  const b = Math.max(0,Math.min(255,(n&255)+amount));
+  const r = Math.max(0, Math.min(255, (n >> 16) + amount));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amount));
+  const b = Math.max(0, Math.min(255, (n & 255) + amount));
 
-  return "#" + (1<<24 | r<<16 | g<<8 | b).toString(16).slice(1);
+  return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 }
 
 $("saveSettings")?.addEventListener("click", () => {
   const t = {
-    color:$("themeColor").value,
-    background:$("themeBackground").value,
-    dark:$("darkMode").checked,
-    storeName:$("storeName").value.trim() || "Mi Abarrotes"
+    color: $("themeColor").value,
+    background: $("themeBackground").value,
+    dark: $("darkMode").checked,
+    storeName: $("storeName").value.trim() || "Mi Abarrotes"
   };
 
-  localStorage.setItem("miAbarrotesTheme",JSON.stringify(t));
+  localStorage.setItem("miAbarrotesTheme", JSON.stringify(t));
 
   applyTheme(t);
 
@@ -833,4 +921,11 @@ $("resetSettings")?.addEventListener("click", () => {
   $("settingsMsg").textContent = "Diseño restaurado.";
 });
 
+// INICIALIZACIÓN
+
+supabase.auth.onAuthStateChange(() => {
+  setTimeout(refreshSession, 0);
+});
+
 loadTheme();
+refreshSession();
