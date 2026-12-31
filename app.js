@@ -18,7 +18,7 @@ let adminUsers = [];
 let isOwner = false;
 
 function msg(id, text, error = false) {
-  if (!$(id)) return;
+  if (!$ (id)) return;
   $(id).textContent = text;
   $(id).style.color = error ? "#b42318" : "#176b45";
 }
@@ -756,6 +756,18 @@ async function loadAdminUsers() {
     $("navAdmin")?.classList.add("hidden");
 
     console.error("Detalle del error:", error);
+
+    if (error?.context) {
+      try {
+        console.log(
+          "RESPUESTA REAL DE SUPABASE:",
+          await error.context.clone().text()
+        );
+      } catch (e) {
+        console.log("No se pudo leer la respuesta:", e);
+      }
+    }
+
     return;
   }
 
