@@ -1,4 +1,3 @@
-
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
 const SUPABASE_URL = "https://mptfffjhyliwtnroqkrn.supabase.co";
@@ -10,433 +9,347 @@ const $ = id => document.getElementById(id);
 
 let currentUser = null;
 let products = [];
-let currentPhotoUrl = null;
-let selectedCategory = "";
+let currentPhotoUrl = "";
+let selectedCategory = "Todos";
 let fiadoCustomers = [];
 let fiadoEntries = [];
 let adminUsers = [];
 let isOwner = false;
+let currentView = "catalogView";
 
-function msg(id, text, error = false) {
-  if (!$(id)) return;
-  $(id).textContent = text;
-  $(id).style.color = error ? "#b42318" : "#176b45";
+function message(id, text, error = false) {
+  const element = $(id);
+  if (!element) return;
+  element.textContent = text;
+  element.style.color = error ? "#c0392b" : "";
 }
 
 function money(value) {
-  return Number(value).toLocaleString("es-MX", {
+  return Number(value || 0).toLocaleString("es-MX", {
     style: "currency",
     currency: "MXN"
   });
 }
 
-function normalizeCategory(value) {
-  return String(value || "").trim().toLowerCase();
+function showElement(id, visible) {
+  const element = $(id);
+  if (element) element.classList.toggle("hidden", !visible);
 }
 
-function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
+function closeMenu() {
+  showElement("sideMenu", false);
+  showElement("menuOverlay", false);
 }
 
-// SESIÓN
+function showView(view) {
+  currentView = view;
 
-async function refreshSession() {
-  const { data: { session } } = await supabase.auth.getSession();
-
-  currentUser = session?.user || null;
-
-  $("authPanel").classList.toggle("hidden", !!currentUser);
-  $("appPanel").classList.toggle("hidden", !currentUser);
-  $("logoutBtn").classList.toggle("hidden", !currentUser);
-  $("addProductBtn").classList.toggle("hidden", !currentUser);
-  $("menuBtn").classList.toggle("hidden", !currentUser);
-
-  if (currentUser) {
-    await loadProducts();
-    await loadFiado();
-    await loadAdminUsers();
-  } else {
-    isOwner = false;
-    adminUsers = [];
-    $("navAdmin")?.classList.add("hidden");
-    $("adminView")?.classList.add("hidden");
-  }
-}
-
-// REGISTRO
-
-$("signupBtn").addEventListener("click", async () => {
-  const email = $("email").value.trim();
-  const password = $("password").value;
-
-  if (!email || password.length < 6) {
-    msg("authMsg", "Escribe un correo y contraseña de al menos 6 caracteres.", true);
-    return;
-  }
-
-  const { error } = await supabase.auth.signUp({ email, password });
-
-  msg(
-    "authMsg",
-    error
-      ? error.message
-      : "Cuenta creada. Si Supabase pide confirmar correo, revisa tu bandeja. Después inicia sesión.",
-    !!error
-  );
-});
-
-// INICIAR SESIÓN
-
-$("loginBtn").addEventListener("click", async () => {
-  const { error } = await supabase.auth.signInWithPassword({
-    email: $("email").value.trim(),
-    password: $("password").value
+  ["catalogView", "fiadoView", "settingsView", "adminView"].forEach(id => {
+    showElement(id, id === view);
   });
 
-  msg("authMsg", error ? error.message : "Sesión iniciada.", !!error);
+  showElement("productFormPanel", false);
+  showElement("addCustomerPanel", false);
+  closeMenu();
 
-  if (!error) {
-    await refreshSession();
+  const addButton = $("addProductBtn");
+
+  if (addButton) {
+    if (view === "catalogView") {
+      addButton.textContent = "+ Nuevo producto";
+      addButton.classList.remove("hidden");
+    } else if (view === "fiadoView") {
+      addButton.textContent = "+ Nuevo cliente";
+      addButton.classList.remove("hidden");
+    } else {
+      addButton.classList.add("hidden");
+    }
+  }
+
+  if (view === "catalogView") renderProducts();
+  if (view === "fiadoView") loadFiado();
+  if (view === "adminView" && isOwner) loadAdminUsers();
+}
+
+function resetForm() {
+  $("productForm")?.reset();
+  if ($("productId")) $("productId").value = "";
+  currentPhotoUrl = "";
+  if ($("preview")) {
+    $("preview").src = "";
+    $("preview").classList.add("hidden");
+  }
+  message("formMsg", "");
+}
+
+function openProductForm() {
+  showView("catalogView");
+  resetForm();
+  showElement("productFormPanel", true);
+
+  if ($("formTitle")) $("formTitle").textContent = "Nuevo producto";
+
+  $("productFormPanel")?.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+
+  $("name")?.focus();
+}
+
+function openCustomerForm() {
+  showView("fiadoView");
+  showElement("addCustomerPanel", true);
+  message("fiadoMsg", "");
+  $("customerName")?.focus();
+
+  $("addCustomerPanel")?.scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+$("addProductBtn")?.addEventListener("click", () => {
+  if (currentView === "fiadoView") {
+    openCustomerForm();
+  } else {
+    openProductForm();
   }
 });
 
-// CERRAR SESIÓN
-
-$("logoutBtn").addEventListener("click", async () => {
-  await supabase.auth.signOut();
-  await refreshSession();
+$("cancelBtn")?.addEventListener("click", () => {
+  showElement("productFormPanel", false);
+  resetForm();
 });
 
-// CARGAR PRODUCTOS
+$("cancelCustomerBtn")?.addEventListener("click", () => {
+  showElement("addCustomerPanel", false);
+  $("addCustomerForm")?.reset();
+});
+
+$("menuBtn")?.addEventListener("click", () => {
+  showElement("sideMenu", true);
+  showElement("menuOverlay", true);
+});
+
+$("menuOverlay")?.addEventListener("click", closeMenu);
+
+$("navHome")?.addEventListener("click", () => showView("catalogView"));
+$("navProducts")?.addEventListener("click", () => showView("catalogView"));
+$("navCategories")?.addEventListener("click", () => {
+  showView("catalogView");
+  $("categorySection")?.scrollIntoView({ behavior: "smooth" });
+});
+$("navFiado")?.addEventListener("click", () => showView("fiadoView"));
+$("navSettings")?.addEventListener("click", () => showView("settingsView"));
+$("navAdmin")?.addEventListener("click", () => {
+  if (isOwner) showView("adminView");
+});
+
+$("logoutBtn")?.addEventListener("click", async () => {
+  await supabase.auth.signOut();
+  location.reload();
+});
+
+/* AUTENTICACIÓN */
+
+$("loginForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = $("loginEmail")?.value.trim();
+  const password = $("loginPassword")?.value;
+
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    message("authMsg", error.message, true);
+  } else {
+    message("authMsg", "Iniciando sesión...");
+  }
+});
+
+$("signupForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const email = $("signupEmail")?.value.trim();
+  const password = $("signupPassword")?.value;
+
+  const { error } = await supabase.auth.signUp({
+    email,
+    password
+  });
+
+  if (error) {
+    message("authMsg", error.message, true);
+  } else {
+    message("authMsg", "Cuenta creada. Revisa tu correo si se solicita confirmación.");
+  }
+});
+
+async function refreshSession() {
+  const { data } = await supabase.auth.getSession();
+  currentUser = data.session?.user || null;
+
+  showElement("authPanel", !currentUser);
+  showElement("appPanel", !!currentUser);
+
+  if (!currentUser) return;
+
+  await checkOwner();
+  await loadProducts();
+  await loadFiado();
+  loadSettings();
+
+  showView("catalogView");
+}
+
+async function checkOwner() {
+  const { data } = await supabase
+    .from("app_roles")
+    .select("role")
+    .eq("user_id", currentUser.id)
+    .maybeSingle();
+
+  isOwner = data?.role === "owner";
+
+  showElement("navAdmin", isOwner);
+  showElement("adminView", false);
+}
+
+/* PRODUCTOS */
 
 async function loadProducts() {
   const { data, error } = await supabase
     .from("products")
     .select("*")
+    .eq("user_id", currentUser.id)
     .order("name");
 
   if (error) {
-    msg("formMsg", "No pude cargar los productos: " + error.message, true);
+    console.error(error);
     return;
   }
 
   products = data || [];
-
-  renderCategoryButtons();
   renderProducts();
 }
 
-// CATEGORÍAS AUTOMÁTICAS
+function renderCategories() {
+  const container = $("categoryButtons");
+  if (!container) return;
 
-function renderCategoryButtons() {
-  const existingCategories = [
-    ...new Map(
-      products
-        .map(p => String(p.category || "").trim())
-        .filter(cat => cat !== "")
-        .map(cat => [normalizeCategory(cat), cat])
-    ).values()
-  ].sort((a, b) => a.localeCompare(b, "es"));
+  const categories = [
+    "Todos",
+    ...new Set(products.map(p => p.category).filter(Boolean))
+  ];
 
-  const allCategories = ["Todos", ...existingCategories];
-
-  if (
-    selectedCategory &&
-    !existingCategories.some(cat =>
-      normalizeCategory(cat) === normalizeCategory(selectedCategory)
-    )
-  ) {
-    selectedCategory = "";
-  }
-
-  $("categoryButtons").innerHTML = allCategories.map(cat => `
-    <button
-      type="button"
-      class="category-btn ${
-        normalizeCategory(selectedCategory) ===
-        normalizeCategory(cat === "Todos" ? "" : cat) ? "active" : ""
-      }"
-      data-category="${escapeHtml(cat === "Todos" ? "" : cat)}"
-    >
-      ${escapeHtml(cat)}
+  container.innerHTML = categories.map(category => `
+    <button class="category-button ${selectedCategory === category ? "active" : ""}"
+      data-category="${escapeHTML(category)}">
+      ${escapeHTML(category)}
     </button>
   `).join("");
 
-  document.querySelectorAll("[data-category]").forEach(button => {
-    button.onclick = () => {
+  container.querySelectorAll("[data-category]").forEach(button => {
+    button.addEventListener("click", () => {
       selectedCategory = button.dataset.category;
-      $("categoryFilter").value = selectedCategory;
-      renderCategoryButtons();
       renderProducts();
-    };
+    });
   });
 }
 
-// MOSTRAR PRODUCTOS
-
 function renderProducts() {
-  const term = $("search").value.toLowerCase().trim();
-  const cat = normalizeCategory(selectedCategory);
+  renderCategories();
 
-  const list = products.filter(p =>
-    (
-      p.name + " " +
-      (p.brand || "") + " " +
-      (p.presentation || "")
-    ).toLowerCase().includes(term) &&
-    (!cat || normalizeCategory(p.category) === cat)
-  );
+  const grid = $("productGrid");
+  if (!grid) return;
 
-  $("count").textContent = `${list.length} producto(s)`;
+  const search = ($("search")?.value || "").toLowerCase();
 
-  $("catalogTitle").textContent =
-    selectedCategory || (term ? "Resultados de búsqueda" : "Todos los productos");
+  const filtered = products.filter(product => {
+    const matchesCategory =
+      selectedCategory === "Todos" ||
+      product.category === selectedCategory;
 
-  $("productGrid").innerHTML = list.map(p => `
-    <article class="product">
+    const matchesSearch = [
+      product.name,
+      product.brand,
+      product.presentation,
+      product.category
+    ].some(value => String(value || "").toLowerCase().includes(search));
 
-      ${p.photo_url ? `
-        <img src="${escapeHtml(p.photo_url)}" alt="${escapeHtml(p.name)}">
+    return matchesCategory && matchesSearch;
+  });
+
+  if ($("count")) $("count").textContent = filtered.length;
+
+  grid.innerHTML = filtered.map(product => `
+    <article class="product-card">
+      ${product.photo_url ? `
+        <img src="${escapeHTML(product.photo_url)}" alt="${escapeHTML(product.name)}">
       ` : ""}
-
-      <div class="details">
-        <h3>${escapeHtml(p.name)}</h3>
-
-        ${p.brand ? `<p class="meta">${escapeHtml(p.brand)}</p>` : ""}
-        ${p.presentation ? `<p class="meta">${escapeHtml(p.presentation)}</p>` : ""}
-
-        <div class="price">${money(p.price)}</div>
-
-        ${p.cost !== null && p.cost !== "" ? `
-          <p class="meta">
-            Ganancia estimada:
-            ${money(Number(p.price) - Number(p.cost))}
-          </p>
-        ` : ""}
-
+      <div class="product-info">
+        <h3>${escapeHTML(product.name)}</h3>
+        <p>${escapeHTML(product.brand || "")} ${escapeHTML(product.presentation || "")}</p>
+        <strong>${money(product.price)}</strong>
         <div class="product-actions">
-          <button type="button" data-edit="${escapeHtml(p.id)}">Editar</button>
-          <button type="button" class="secondary" data-delete="${escapeHtml(p.id)}">Borrar</button>
+          <button data-edit="${product.id}">Editar</button>
+          <button data-delete="${product.id}">Eliminar</button>
         </div>
       </div>
-
     </article>
   `).join("");
 
-  document.querySelectorAll("[data-edit]").forEach(button => {
-    button.onclick = () => editProduct(button.dataset.edit);
+  grid.querySelectorAll("[data-edit]").forEach(button => {
+    button.addEventListener("click", () => editProduct(button.dataset.edit));
   });
 
-  document.querySelectorAll("[data-delete]").forEach(button => {
-    button.onclick = () => deleteProduct(button.dataset.delete);
+  grid.querySelectorAll("[data-delete]").forEach(button => {
+    button.addEventListener("click", () => deleteProduct(button.dataset.delete));
   });
 }
 
-// BUSCADOR
+$("search")?.addEventListener("input", renderProducts);
 
-$("search").addEventListener("input", renderProducts);
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;"
+  })[character]);
+}
 
-// FILTRO DE CATEGORÍA
+async function editProduct(id) {
+  const product = products.find(p => String(p.id) === String(id));
+  if (!product) return;
 
-$("categoryFilter").addEventListener("change", () => {
-  selectedCategory = $("categoryFilter").value;
-  renderCategoryButtons();
-  renderProducts();
-});
+  openProductForm();
 
-// ABRIR FORMULARIO NUEVO
+  $("productId").value = product.id;
+  $("name").value = product.name || "";
+  $("brand").value = product.brand || "";
+  $("presentation").value = product.presentation || "";
+  $("category").value = product.category || "";
+  $("cost").value = product.cost || "";
+  $("price").value = product.price || "";
 
-$("addProductBtn").addEventListener("click", () => {
-  showView("catalogView");
-  resetForm();
-  $("productFormPanel").classList.remove("hidden");
-  $("formTitle").textContent = "Nuevo producto";
-  $("name").focus();
+  currentPhotoUrl = product.photo_url || "";
 
-  $("productFormPanel").scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
-});
-
-// PREVISUALIZAR FOTO
-
-$("photo").addEventListener("change", () => {
-  const file = $("photo").files[0];
-
-  if (file) {
-    $("preview").src = URL.createObjectURL(file);
-    $("preview").classList.remove("hidden");
-  } else if (currentPhotoUrl) {
+  if (currentPhotoUrl && $("preview")) {
     $("preview").src = currentPhotoUrl;
     $("preview").classList.remove("hidden");
-  } else {
-    $("preview").removeAttribute("src");
-    $("preview").classList.add("hidden");
   }
-});
 
-// LIMPIAR FORMULARIO
-
-function resetForm() {
-  $("productForm").reset();
-
-  $("productId").value = "";
-  currentPhotoUrl = null;
-
-  $("preview").removeAttribute("src");
-  $("preview").classList.add("hidden");
-
-  $("formTitle").textContent = "Nuevo producto";
-  $("saveBtn").textContent = "Guardar producto";
-
-  $("productFormPanel").classList.add("hidden");
+  if ($("formTitle")) $("formTitle").textContent = "Editar producto";
 }
-
-// CANCELAR
-
-$("cancelBtn").onclick = resetForm;
-
-// GUARDAR PRODUCTO
-
-$("productForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  if (!currentUser) {
-    msg("formMsg", "Inicia sesión primero.", true);
-    return;
-  }
-
-  const id = $("productId").value;
-  const name = $("name").value.trim();
-  const price = Number($("price").value);
-  const cost = $("cost").value === "" ? null : Number($("cost").value);
-
-  if (!name || !Number.isFinite(price) || price < 0) {
-    msg("formMsg", "Revisa el nombre y precio.", true);
-    return;
-  }
-
-  let photoUrl = currentPhotoUrl;
-  const file = $("photo").files[0];
-
-  if (file) {
-    if (!file.type.startsWith("image/")) {
-      msg("formMsg", "El archivo debe ser una imagen.", true);
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      msg("formMsg", "La foto debe pesar menos de 5 MB.", true);
-      return;
-    }
-
-    const ext = file.name.split(".").pop()
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, "") || "jpg";
-
-    const path = `${currentUser.id}/${crypto.randomUUID()}.${ext}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from("product-photos")
-      .upload(path, file, {
-        upsert: false,
-        contentType: file.type
-      });
-
-    if (uploadError) {
-      msg("formMsg", "Error al subir foto: " + uploadError.message, true);
-      return;
-    }
-
-    const { data } = supabase.storage
-      .from("product-photos")
-      .getPublicUrl(path);
-
-    photoUrl = data.publicUrl;
-  }
-
-  const row = {
-    user_id: currentUser.id,
-    name,
-    brand: $("brand").value.trim(),
-    presentation: $("presentation").value.trim(),
-    category: $("category").value,
-    price,
-    cost,
-    photo_url: photoUrl
-  };
-
-  const result = id
-    ? await supabase.from("products")
-        .update(row)
-        .eq("id", id)
-        .eq("user_id", currentUser.id)
-    : await supabase.from("products").insert(row);
-
-  if (result.error) {
-    msg("formMsg", "No se guardó: " + result.error.message, true);
-    return;
-  }
-
-  resetForm();
-  await loadProducts();
-
-  msg("formMsg", "Producto guardado correctamente.");
-});
-
-// EDITAR PRODUCTO
-
-function editProduct(id) {
-  const p = products.find(x => String(x.id) === String(id));
-
-  if (!p) return;
-
-  $("productId").value = p.id;
-  $("name").value = p.name;
-  $("brand").value = p.brand || "";
-  $("presentation").value = p.presentation || "";
-  $("category").value = p.category || "Otros";
-  $("cost").value = p.cost ?? "";
-  $("price").value = p.price;
-
-  currentPhotoUrl = p.photo_url;
-
-  if (p.photo_url) {
-    $("preview").src = p.photo_url;
-    $("preview").classList.remove("hidden");
-  } else {
-    $("preview").removeAttribute("src");
-    $("preview").classList.add("hidden");
-  }
-
-  $("formTitle").textContent = "Editar producto";
-  $("saveBtn").textContent = "Actualizar producto";
-
-  $("productFormPanel").classList.remove("hidden");
-
-  $("productFormPanel").scrollIntoView({
-    behavior: "smooth",
-    block: "start"
-  });
-}
-
-// BORRAR PRODUCTO
 
 async function deleteProduct(id) {
-  const p = products.find(x => String(x.id) === String(id));
-
-  if (!p) return;
-
-  if (!confirm(`¿Borrar ${p.name}? Esta acción no se puede deshacer.`)) {
-    return;
-  }
+  if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
 
   const { error } = await supabase
     .from("products")
@@ -445,272 +358,297 @@ async function deleteProduct(id) {
     .eq("user_id", currentUser.id);
 
   if (error) {
-    alert("No se pudo borrar: " + error.message);
+    alert(error.message);
     return;
   }
 
   await loadProducts();
 }
 
-// APLICACIÓN INSTALABLE
+$("photo")?.addEventListener("change", event => {
+  const file = event.target.files?.[0];
+  if (!file) return;
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js");
-  });
-}
-
-// NAVEGACIÓN DEL MENÚ
-
-function showView(view) {
-  [
-    "catalogView",
-    "fiadoView",
-    "settingsView",
-    "adminView"
-  ].forEach(id => $(id)?.classList.add("hidden"));
-
-  $("productFormPanel")?.classList.add("hidden");
-
-  $(view)?.classList.remove("hidden");
-
-  $("sideMenu")?.classList.add("hidden");
-  $("menuOverlay")?.classList.add("hidden");
-
-  if (view === "catalogView") {
-    renderCategoryButtons();
-    renderProducts();
+  if ($("preview")) {
+    $("preview").src = URL.createObjectURL(file);
+    $("preview").classList.remove("hidden");
   }
+});
 
-  if (view === "adminView" && isOwner) {
-    renderAdminUsers();
+$("productForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const saveButton = $("saveBtn");
+  if (saveButton) saveButton.disabled = true;
+
+  try {
+    let photoUrl = currentPhotoUrl;
+    const file = $("photo")?.files?.[0];
+
+    if (file) {
+      const extension = file.name.split(".").pop();
+      const fileName = `${currentUser.id}/${Date.now()}.${extension}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("product-photos")
+        .upload(fileName, file, { upsert: true });
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage
+        .from("product-photos")
+        .getPublicUrl(fileName);
+
+      photoUrl = data.publicUrl;
+    }
+
+    const product = {
+      user_id: currentUser.id,
+      name: $("name").value.trim(),
+      brand: $("brand")?.value.trim() || "",
+      presentation: $("presentation")?.value.trim() || "",
+      category: $("category")?.value.trim() || "",
+      cost: Number($("cost")?.value || 0),
+      price: Number($("price").value || 0),
+      photo_url: photoUrl
+    };
+
+    const id = $("productId")?.value;
+
+    const query = id
+      ? supabase.from("products").update(product).eq("id", id).eq("user_id", currentUser.id)
+      : supabase.from("products").insert(product);
+
+    const { error } = await query;
+    if (error) throw error;
+
+    resetForm();
+    showElement("productFormPanel", false);
+    await loadProducts();
+    alert("Producto guardado correctamente.");
+
+  } catch (error) {
+    message("formMsg", error.message, true);
+  } finally {
+    if (saveButton) saveButton.disabled = false;
   }
-}
-
-$("menuBtn")?.addEventListener("click", () => {
-  $("sideMenu").classList.toggle("hidden");
-  $("menuOverlay").classList.toggle("hidden");
 });
 
-$("menuOverlay")?.addEventListener("click", () => {
-  $("sideMenu").classList.add("hidden");
-  $("menuOverlay").classList.add("hidden");
-});
-
-$("navHome")?.addEventListener("click", () => showView("catalogView"));
-
-$("navCategories")?.addEventListener("click", () => {
-  showView("catalogView");
-  $("categorySection")?.scrollIntoView({ behavior: "smooth" });
-});
-
-$("navProducts")?.addEventListener("click", () => {
-  showView("catalogView");
-  $("search")?.focus();
-  $("productGrid")?.scrollIntoView({ behavior: "smooth" });
-});
-
-$("navFiado")?.addEventListener("click", () => showView("fiadoView"));
-
-$("navSettings")?.addEventListener("click", () => showView("settingsView"));
-
-$("navAdmin")?.addEventListener("click", () => {
-  if (!isOwner) return;
-  showView("adminView");
-  loadAdminUsers();
-});
-
-// FIADO: CLIENTES Y MOVIMIENTOS
+/* FIADO */
 
 async function loadFiado() {
-  if (!currentUser || !$("fiadoList")) return;
+  if (!currentUser) return;
 
-  const c = await supabase
-    .from("fiado_customers")
-    .select("*")
-    .order("name");
+  const [customersResult, entriesResult] = await Promise.all([
+    supabase
+      .from("fiado_customers")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("name"),
 
-  const e = await supabase
-    .from("fiado_entries")
-    .select("*")
-    .order("created_at", { ascending: false });
+    supabase
+      .from("fiado_entries")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("created_at", { ascending: false })
+  ]);
 
-  if (c.error || e.error) {
-    $("fiadoMsg").textContent =
-      "No pude cargar fiado. Ejecuta el SQL de fiado en Supabase y revisa permisos.";
-
-    $("fiadoMsg").style.color = "#b42318";
+  if (customersResult.error) {
+    message("fiadoMsg", customersResult.error.message, true);
     return;
   }
 
-  fiadoCustomers = c.data || [];
-  fiadoEntries = e.data || [];
+  if (entriesResult.error) {
+    message("fiadoMsg", entriesResult.error.message, true);
+    return;
+  }
+
+  fiadoCustomers = customersResult.data || [];
+  fiadoEntries = entriesResult.data || [];
 
   renderFiado();
 }
 
+$("addCustomerForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const name = $("customerName")?.value.trim();
+  if (!name) return;
+
+  const { error } = await supabase
+    .from("fiado_customers")
+    .insert({
+      user_id: currentUser.id,
+      name
+    });
+
+  if (error) {
+    message("fiadoMsg", error.message, true);
+    return;
+  }
+
+  $("addCustomerForm").reset();
+  showElement("addCustomerPanel", false);
+  message("fiadoMsg", "Cliente agregado correctamente.");
+  await loadFiado();
+});
+
 function customerBalance(customerId) {
   return fiadoEntries
-    .filter(x => x.customer_id === customerId && !x.paid)
-    .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+    .filter(entry =>
+      String(entry.customer_id) === String(customerId) &&
+      !entry.paid
+    )
+    .reduce((total, entry) => {
+      const amount = Number(entry.amount || 0);
+      const paid = Number(entry.paid_amount || 0);
+      return total + Math.max(0, amount - paid);
+    }, 0);
 }
 
 function renderFiado() {
-  const term = ($("fiadoSearch")?.value || "").trim().toLowerCase();
+  const list = $("fiadoList");
+  if (!list) return;
 
-  const list = fiadoCustomers.filter(c =>
-    c.name.toLowerCase().includes(term)
-  );
+  const search = ($("fiadoSearch")?.value || "").toLowerCase();
 
   const total = fiadoCustomers.reduce(
-    (sum, c) => sum + customerBalance(c.id),
+    (sum, customer) => sum + customerBalance(customer.id),
     0
   );
 
-  $("fiadoTotal").textContent = money(total);
+  if ($("fiadoTotal")) $("fiadoTotal").textContent = money(total);
 
-  $("fiadoList").innerHTML = list.map(c => {
-    const entries = fiadoEntries.filter(x => x.customer_id === c.id);
-    const due = entries.filter(x => !x.paid);
-    const balance = customerBalance(c.id);
+  const filtered = fiadoCustomers.filter(customer =>
+    String(customer.name || "").toLowerCase().includes(search)
+  );
 
-    return `<article class="fiado-card">
-      <div class="fiado-card-head">
-        <div>
-          <h3>${escapeHtml(c.name)}</h3>
-          <p class="muted">${due.length} movimiento(s) pendiente(s)</p>
+  list.innerHTML = filtered.map(customer => {
+    const entries = fiadoEntries.filter(
+      entry => String(entry.customer_id) === String(customer.id)
+    );
+
+    const balance = customerBalance(customer.id);
+
+    return `
+      <article class="fiado-card">
+        <div class="fiado-header">
+          <h3>${escapeHTML(customer.name)}</h3>
+          <strong>Debe: ${money(balance)}</strong>
         </div>
-        <strong class="fiado-balance">${money(balance)}</strong>
-      </div>
 
-      <div class="fiado-add-row">
-        <input type="number" min="0.01" step="0.01"
-          id="amount-${c.id}" placeholder="Importe $">
-
-        <input id="note-${c.id}"
-          placeholder="Nota (opcional, ej. mandado)">
-
-        <button data-addfiado="${c.id}">Anotar</button>
-      </div>
-
-      ${entries.length ? `
-        <details>
-          <summary>Ver historial (${entries.length})</summary>
-          <div class="fiado-history">
-            ${entries.map(x => `
-              <div class="history-row">
-                <span>
-                  ${escapeHtml(x.note || "Fiado")}
-                  <small>
-                    ${new Date(x.created_at).toLocaleDateString("es-MX")}
-                    ${x.paid ? " · PAGADO" : " · PENDIENTE"}
-                  </small>
-                </span>
-                <b>${money(x.amount)}</b>
-              </div>
-            `).join("")}
+        ${balance > 0 ? `
+          <div class="fiado-payment">
+            <input
+              type="number"
+              id="payment-${customer.id}"
+              min="0.01"
+              max="${balance}"
+              step="0.01"
+              placeholder="Cantidad del abono"
+            >
+            <button data-payment="${customer.id}">Registrar abono</button>
           </div>
-        </details>
-      ` : `<p class="muted">Sin movimientos todavía.</p>`}
+        ` : `<p>Sin saldo pendiente.</p>`}
 
-      ${balance > 0
-        ? `<button class="secondary pay-btn" data-payfiado="${c.id}">Marcar saldo pagado</button>`
-        : `<span class="paid-tag">Cuenta al corriente</span>`}
+        <div class="fiado-history">
+          <strong>Historial</strong>
+          ${entries.map(entry => {
+            const amount = Number(entry.amount || 0);
+            const paid = Number(entry.paid_amount || 0);
+            const remaining = Math.max(0, amount - paid);
 
-      <button class="secondary small-btn" data-deletecustomer="${c.id}">
-        Eliminar cliente
-      </button>
-    </article>`;
-  }).join("") || `<p class="muted">No hay clientes con ese nombre.</p>`;
+            return `
+              <div class="fiado-entry">
+                <span>${escapeHTML(entry.note || "Deuda")}</span>
+                <span>Deuda: ${money(amount)}</span>
+                <span>Abonado: ${money(paid)}</span>
+                <strong>${entry.paid ? "Pagado" : `Pendiente: ${money(remaining)}`}</strong>
+                <small>${entry.created_at ? new Date(entry.created_at).toLocaleDateString("es-MX") : ""}</small>
+              </div>
+            `;
+          }).join("")}
+        </div>
 
-  document.querySelectorAll("[data-addfiado]").forEach(b =>
-    b.onclick = () => addFiado(b.dataset.addfiado)
-  );
+        <button class="danger-button" data-delete-customer="${customer.id}">
+          Eliminar cliente
+        </button>
+      </article>
+    `;
+  }).join("");
 
-  document.querySelectorAll("[data-payfiado]").forEach(b =>
-    b.onclick = () => payFiado(b.dataset.payfiado)
-  );
+  list.querySelectorAll("[data-payment]").forEach(button => {
+    button.addEventListener("click", () => payFiado(button.dataset.payment));
+  });
 
-  document.querySelectorAll("[data-deletecustomer]").forEach(b =>
-    b.onclick = () => deleteFiadoCustomer(b.dataset.deletecustomer)
-  );
+  list.querySelectorAll("[data-delete-customer]").forEach(button => {
+    button.addEventListener("click", () => deleteCustomer(button.dataset.deleteCustomer));
+  });
 }
 
 $("fiadoSearch")?.addEventListener("input", renderFiado);
 
-$("addCustomerForm")?.addEventListener("submit", async e => {
-  e.preventDefault();
+async function payFiado(customerId) {
+  const input = $(`payment-${customerId}`);
+  const payment = Number(input?.value || 0);
+  const balance = customerBalance(customerId);
 
-  const name = $("customerName").value.trim();
-
-  if (!name || !currentUser) return;
-
-  const { error } = await supabase
-    .from("fiado_customers")
-    .insert({ user_id: currentUser.id, name });
-
-  if (error) {
-    $("fiadoMsg").textContent = error.message;
-    $("fiadoMsg").style.color = "#b42318";
+  if (!Number.isFinite(payment) || payment <= 0) {
+    alert("Ingresa una cantidad válida.");
     return;
   }
 
-  $("customerName").value = "";
-  $("fiadoMsg").textContent = "Cliente agregado.";
-
-  await loadFiado();
-});
-
-async function addFiado(id) {
-  const amount = Number($(`amount-${id}`).value);
-  const note = $(`note-${id}`).value.trim();
-
-  if (!Number.isFinite(amount) || amount <= 0) {
-    alert("Escribe un importe válido.");
+  if (payment > balance + 0.001) {
+    alert(`El abono no puede ser mayor al saldo pendiente de ${money(balance)}.`);
     return;
   }
 
-  const { error } = await supabase
-    .from("fiado_entries")
-    .insert({
-      user_id: currentUser.id,
-      customer_id: id,
-      amount,
-      note
-    });
+  let remainingPayment = payment;
 
-  if (error) {
-    alert("No se pudo anotar: " + error.message);
-    return;
+  const unpaidEntries = fiadoEntries
+    .filter(entry =>
+      String(entry.customer_id) === String(customerId) &&
+      !entry.paid
+    )
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+  for (const entry of unpaidEntries) {
+    if (remainingPayment <= 0) break;
+
+    const amount = Number(entry.amount || 0);
+    const alreadyPaid = Number(entry.paid_amount || 0);
+    const remainingDebt = Math.max(0, amount - alreadyPaid);
+
+    if (remainingDebt <= 0) continue;
+
+    const applied = Math.min(remainingPayment, remainingDebt);
+    const newPaidAmount = alreadyPaid + applied;
+    const fullyPaid = newPaidAmount >= amount - 0.001;
+
+    const { error } = await supabase
+      .from("fiado_entries")
+      .update({
+        paid_amount: newPaidAmount,
+        paid: fullyPaid,
+        paid_at: fullyPaid ? new Date().toISOString() : null
+      })
+      .eq("id", entry.id)
+      .eq("user_id", currentUser.id);
+
+    if (error) {
+      alert("Error al registrar el abono: " + error.message);
+      await loadFiado();
+      return;
+    }
+
+    remainingPayment -= applied;
   }
 
-  await loadFiado();
-}
-
-async function payFiado(id) {
-  if (!confirm(
-    "¿Marcar como pagados todos los movimientos pendientes de este cliente? Se conservará el historial."
-  )) return;
-
-  const { error } = await supabase
-    .from("fiado_entries")
-    .update({
-      paid: true,
-      paid_at: new Date().toISOString()
-    })
-    .eq("customer_id", id)
-    .eq("user_id", currentUser.id)
-    .eq("paid", false);
-
-  if (error) {
-    alert("No se pudo marcar como pagado: " + error.message);
-    return;
-  }
-
+  message("fiadoMsg", `Abono de ${money(payment)} registrado correctamente.`);
   await loadFiado();
 }
 
-async function deleteFiadoCustomer(id) {
+async function deleteCustomer(id) {
   if (!confirm("¿Eliminar este cliente y su historial de fiado?")) return;
 
   const { error } = await supabase
@@ -720,316 +658,109 @@ async function deleteFiadoCustomer(id) {
     .eq("user_id", currentUser.id);
 
   if (error) {
-    alert("No se pudo eliminar: " + error.message);
+    alert(error.message);
     return;
   }
 
   await loadFiado();
 }
 
-// PANEL DEL PROPIETARIO
+/* ADMINISTRACIÓN */
 
 async function loadAdminUsers() {
-  if (!currentUser) return;
-
-  $("adminMsg").textContent = "Cargando usuarios...";
-  $("navAdmin")?.classList.add("hidden");
-
-  const { data, error } = await supabase.functions.invoke(
-    "admin-panel",
-    {
-      body: { action: "list_users" }
-    }
-  );
-
-  if (error || data?.error) {
-    isOwner = false;
-    adminUsers = [];
-
-    $("adminMsg").textContent =
-      data?.error || error?.message || "Error al cargar usuarios.";
-
-    $("navAdmin")?.classList.add("hidden");
-    console.error("Error Admin:", error, data);
-    return;
-  }
-
-  isOwner = true;
-  adminUsers = data.users || [];
-
-  $("navAdmin")?.classList.remove("hidden");
-
-  renderAdminUsers();
-
-  $("adminMsg").textContent = "Usuarios cargados correctamente.";
-}
-
-function renderAdminUsers() {
   if (!isOwner) return;
 
-  $("adminCount").textContent =
-    `${adminUsers.length} usuario(s) registrado(s)`;
+  message("adminMsg", "Cargando usuarios...");
 
-  $("adminUsers").innerHTML = adminUsers.map(user => {
-    const suspended = user.banned_until &&
-      new Date(user.banned_until).getTime() > Date.now();
-
-    const isProtected = user.role === "owner";
-
-    const registered = user.created_at
-      ? new Date(user.created_at).toLocaleDateString("es-MX")
-      : "No disponible";
-
-    const lastAccess = user.last_sign_in_at
-      ? new Date(user.last_sign_in_at).toLocaleString("es-MX")
-      : "Nunca ha iniciado sesión";
-
-    return `
-      <article class="panel" style="margin-top:12px">
-
-        <h3>${escapeHtml(user.email || "Sin correo")}</h3>
-
-        <p class="muted">Fecha de registro: ${registered}</p>
-        <p class="muted">Último acceso: ${lastAccess}</p>
-
-        <p>
-          Estado:
-          <strong>${suspended ? "Suspendida" : "Activa"}</strong>
-        </p>
-
-        <p>
-          Rol:
-          <strong>${
-            isProtected ? "Propietario" :
-            user.role === "admin" ? "Administrador" : "Usuario"
-          }</strong>
-        </p>
-
-        ${isProtected ? `
-          <p class="muted">Cuenta principal protegida.</p>
-        ` : `
-          <div class="product-actions" style="flex-wrap:wrap">
-
-            <button
-              type="button"
-              data-user-action="${suspended ? "activate_user" : "deactivate_user"}"
-              data-user-id="${escapeHtml(user.id)}">
-              ${suspended ? "Activar" : "Desactivar"}
-            </button>
-
-            <button
-              type="button"
-              class="secondary"
-              data-user-action="set_role"
-              data-user-id="${escapeHtml(user.id)}"
-              data-role="${user.role === "admin" ? "user" : "admin"}">
-              ${user.role === "admin" ? "Quitar administrador" : "Hacer administrador"}
-            </button>
-
-            <button
-              type="button"
-              class="secondary"
-              data-user-action="delete_user"
-              data-user-id="${escapeHtml(user.id)}">
-              Eliminar usuario
-            </button>
-
-          </div>
-        `}
-      </article>
-    `;
-  }).join("") || "<p>No hay usuarios registrados.</p>";
-
-  document.querySelectorAll("[data-user-action]").forEach(button => {
-    button.onclick = () => {
-      manageUser(
-        button.dataset.userAction,
-        button.dataset.userId,
-        button.dataset.role
-      );
-    };
+  const { data, error } = await supabase.functions.invoke("admin-panel", {
+    body: { action: "list_users" }
   });
-}
 
-async function manageUser(action, userId, role) {
-  if (!isOwner || !userId) return;
-
-  const user = adminUsers.find(u => u.id === userId);
-
-  if (!user || user.role === "owner") {
-    alert("No puedes modificar la cuenta del propietario.");
+  if (error) {
+    message("adminMsg", error.message, true);
     return;
   }
 
-  let message = "";
+  adminUsers = data?.users || data || [];
 
-  if (action === "activate_user") {
-    message = `¿Activar la cuenta de ${user.email}?`;
-  } else if (action === "deactivate_user") {
-    message = `¿Desactivar la cuenta de ${user.email}?`;
-  } else if (action === "set_role") {
-    message = role === "admin"
-      ? `¿Dar permisos de administrador a ${user.email}?`
-      : `¿Quitar los permisos de administrador a ${user.email}?`;
-  } else if (action === "delete_user") {
-    message = `¿Eliminar definitivamente la cuenta de ${user.email}? Esta acción no se puede deshacer.`;
-  } else {
-    return;
-  }
+  if ($("adminCount")) $("adminCount").textContent = adminUsers.length;
 
-  if (!confirm(message)) return;
+  const container = $("adminUsers");
+  if (!container) return;
 
-  $("adminMsg").textContent = "Aplicando cambios...";
+  container.innerHTML = adminUsers.map(user => `
+    <div class="admin-user">
+      <strong>${escapeHTML(user.email || "Sin correo")}</strong>
+      <span>${user.is_active === false ? "Inactivo" : "Activo"}</span>
+      <span>${escapeHTML(user.role || "Usuario")}</span>
+    </div>
+  `).join("");
 
-  const body = {
-    action,
-    user_id: userId
-  };
-
-  if (action === "set_role") {
-    body.role = role;
-  }
-
-  const { data, error } = await supabase.functions.invoke(
-    "admin-panel",
-    { body }
-  );
-
-  if (error || data?.error || !data?.success) {
-    const detail = data?.detalle || data?.error || error?.message ||
-      "No se pudo completar la acción.";
-
-    $("adminMsg").textContent = "Error: " + detail;
-    alert("No se pudo realizar el cambio: " + detail);
-    return;
-  }
-
-  $("adminMsg").textContent = data.message || "Cambio realizado.";
-
-  await loadAdminUsers();
+  message("adminMsg", "");
 }
 
 $("refreshAdminBtn")?.addEventListener("click", loadAdminUsers);
 
-// CONFIGURACIÓN VISUAL
+/* CONFIGURACIÓN */
 
-const themeDefaults = {
-  color: "#176b45",
-  background: "#f3f6f4",
-  dark: false,
-  storeName: "Mi Abarrotes"
-};
+function loadSettings() {
+  const settings = JSON.parse(localStorage.getItem("miAbarrotesSettings") || "{}");
 
-function loadTheme() {
-  let t = { ...themeDefaults };
+  if ($("storeName")) $("storeName").value = settings.storeName || "";
+  if ($("themeColor")) $("themeColor").value = settings.themeColor || "#176b45";
+  if ($("themeBackground")) $("themeBackground").value = settings.themeBackground || "#f3f6f4";
+  if ($("darkMode")) $("darkMode").checked = !!settings.darkMode;
 
-  try {
-    t = {
-      ...t,
-      ...JSON.parse(localStorage.getItem("miAbarrotesTheme") || "{}")
-    };
-  } catch {}
-
-  applyTheme(t);
-
-  if ($("themeColor")) $("themeColor").value = t.color;
-  if ($("themeBackground")) $("themeBackground").value = t.background;
-  if ($("darkMode")) $("darkMode").checked = !!t.dark;
-  if ($("storeName")) $("storeName").value = t.storeName || "Mi Abarrotes";
+  applySettings(settings);
 }
 
-function applyTheme(t) {
+function applySettings(settings) {
   document.documentElement.style.setProperty(
     "--green",
-    t.color || themeDefaults.color
-  );
-
-  document.documentElement.style.setProperty(
-    "--green-dark",
-    shadeColor(t.color || themeDefaults.color, -18)
+    settings.themeColor || "#176b45"
   );
 
   document.documentElement.style.setProperty(
     "--background",
-    t.dark ? "#151a17" : (t.background || themeDefaults.background)
+    settings.themeBackground || "#f3f6f4"
   );
 
-  document.documentElement.style.setProperty(
-    "--white",
-    t.dark ? "#202722" : "#ffffff"
-  );
-
-  document.documentElement.style.setProperty(
-    "--text",
-    t.dark ? "#e6eee8" : "#24352a"
-  );
-
-  document.documentElement.style.setProperty(
-    "--muted",
-    t.dark ? "#aab7ad" : "#718078"
-  );
-
-  document.documentElement.style.setProperty(
-    "--border",
-    t.dark ? "#354239" : "#e0e8e2"
-  );
-
-  document.documentElement.style.setProperty(
-    "--green-light",
-    t.dark ? "#263b2d" : "#e8f4ec"
-  );
+  document.body.classList.toggle("dark-mode", !!settings.darkMode);
 
   if ($("storeTitle")) {
-    $("storeTitle").textContent = t.storeName || "Mi Abarrotes";
+    $("storeTitle").textContent = settings.storeName || "Mi Abarrotes";
   }
-
-  const meta = document.querySelector('meta[name="theme-color"]');
-
-  if (meta) {
-    meta.setAttribute("content", t.color || themeDefaults.color);
-  }
-}
-
-function shadeColor(hex, amount) {
-  const n = parseInt(String(hex).replace("#", ""), 16);
-
-  if (!Number.isFinite(n)) return "#105334";
-
-  const r = Math.max(0, Math.min(255, (n >> 16) + amount));
-  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amount));
-  const b = Math.max(0, Math.min(255, (n & 255) + amount));
-
-  return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 }
 
 $("saveSettings")?.addEventListener("click", () => {
-  const t = {
-    color: $("themeColor").value,
-    background: $("themeBackground").value,
-    dark: $("darkMode").checked,
-    storeName: $("storeName").value.trim() || "Mi Abarrotes"
+  const settings = {
+    storeName: $("storeName")?.value.trim() || "",
+    themeColor: $("themeColor")?.value || "#176b45",
+    themeBackground: $("themeBackground")?.value || "#f3f6f4",
+    darkMode: $("darkMode")?.checked || false
   };
 
-  localStorage.setItem("miAbarrotesTheme", JSON.stringify(t));
-
-  applyTheme(t);
-
-  $("settingsMsg").textContent =
-    "Configuración guardada en este dispositivo.";
+  localStorage.setItem("miAbarrotesSettings", JSON.stringify(settings));
+  applySettings(settings);
+  message("settingsMsg", "Configuración guardada.");
 });
 
 $("resetSettings")?.addEventListener("click", () => {
-  localStorage.removeItem("miAbarrotesTheme");
-  loadTheme();
-
-  $("settingsMsg").textContent = "Diseño restaurado.";
+  localStorage.removeItem("miAbarrotesSettings");
+  loadSettings();
+  message("settingsMsg", "Configuración restaurada.");
 });
 
-// INICIALIZACIÓN
+/* INICIO */
 
 supabase.auth.onAuthStateChange(() => {
   setTimeout(refreshSession, 0);
 });
 
-loadTheme();
 refreshSession();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+  });
+}
