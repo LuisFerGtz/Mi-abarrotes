@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="es">
 <head>
@@ -13,6 +14,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
   <header class="top">
     <div class="brand-row">
       <button id="menuBtn" class="menu-btn hidden" aria-label="Abrir menú">☰</button>
@@ -21,6 +23,7 @@
         <p>Catálogo y administración de la tienda</p>
       </div>
     </div>
+
     <div class="header-actions">
       <button id="addProductBtn" class="hidden">+ Nuevo</button>
       <button id="logoutBtn" class="secondary hidden">Salir</button>
@@ -34,14 +37,17 @@
       <strong>Mi Abarrotes</strong>
       <small>Panel de administración</small>
     </div>
+
     <button id="navHome" class="menu-item">⌂ <span>Inicio</span></button>
     <button id="navCategories" class="menu-item">▦ <span>Categorías</span></button>
     <button id="navProducts" class="menu-item">▣ <span>Productos</span></button>
     <button id="navFiado" class="menu-item">▤ <span>Fiado</span></button>
     <button id="navSettings" class="menu-item">⚙ <span>Configuración</span></button>
+    <button id="navAdmin" class="menu-item hidden">♙ <span>Administración</span></button>
   </nav>
 
   <main>
+
     <section id="authPanel" class="panel">
       <h2>Entrar a tu catálogo</h2>
       <p>Usa el mismo correo y contraseña en tu celular y computadora.</p>
@@ -64,7 +70,10 @@
 
     <section id="appPanel" class="hidden">
 
+      <!-- INICIO Y CATÁLOGO -->
+
       <section id="catalogView" class="catalog">
+
         <div class="welcome-panel">
           <div>
             <small>Tu negocio, organizado</small>
@@ -102,7 +111,10 @@
         </select>
 
         <div id="productGrid" class="grid"></div>
+
       </section>
+
+      <!-- FORMULARIO DE PRODUCTOS -->
 
       <section id="productFormPanel" class="panel hidden">
         <h2 id="formTitle">Nuevo producto</h2>
@@ -161,6 +173,8 @@
         </form>
       </section>
 
+      <!-- FIADO -->
+
       <section id="fiadoView" class="hidden">
         <div class="section-intro">
           <small>Control de cuentas</small>
@@ -185,6 +199,8 @@
 
         <div id="fiadoList" class="fiado-list"></div>
       </section>
+
+      <!-- CONFIGURACIÓN -->
 
       <section id="settingsView" class="hidden">
         <div class="section-intro">
@@ -227,14 +243,38 @@
         </div>
       </section>
 
+      <!-- ADMINISTRACIÓN DEL PROPIETARIO -->
+
+      <section id="adminView" class="hidden">
+        <div class="section-intro">
+          <small>Control del propietario</small>
+          <h2>Administración</h2>
+          <p>Consulta las cuentas registradas en Mi Abarrotes.</p>
+        </div>
+
+        <div class="panel">
+          <h3>Usuarios registrados</h3>
+          <p id="adminCount" class="muted">Cargando...</p>
+
+          <div id="adminUsers"></div>
+
+          <p id="adminMsg" class="message"></p>
+
+          <button id="refreshAdminBtn" type="button" class="secondary">
+            Actualizar usuarios
+          </button>
+        </div>
+      </section>
+
     </section>
   </main>
 
-<footer class="app-footer">
-  <span>Desarrollado por Luis Padilla</span>
-  <a href="tel:449-549-3716">Contacto: 449-549-3716</a>
-</footer>
+  <footer class="app-footer">
+    <span>Desarrollado por Luis Padilla</span>
+    <a href="tel:449-549-3716">Contacto: 449-549-3716</a>
+  </footer>
 
   <script type="module" src="app.js"></script>
+
 </body>
 </html>
