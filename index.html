@@ -25,7 +25,7 @@
     </div>
 
     <div class="header-actions">
-      <button id="addProductBtn" class="hidden">+ Nuevo</button>
+      <button id="addProductBtn" class="hidden">+ Nuevo producto</button>
       <button id="logoutBtn" class="secondary hidden">Salir</button>
     </div>
   </header>
@@ -179,7 +179,7 @@
         <div class="section-intro">
           <small>Control de cuentas</small>
           <h2>Fiado</h2>
-          <p>Registra lo que debe cada cliente. Los movimientos se suman automáticamente.</p>
+          <p>Registra lo que debe cada cliente y controla sus abonos.</p>
         </div>
 
         <div class="fiado-total-panel">
@@ -187,13 +187,24 @@
           <strong id="fiadoTotal">$0.00</strong>
         </div>
 
-        <form id="addCustomerForm" class="panel add-customer-form">
-          <label>Agregar cliente
-            <input id="customerName" required maxlength="100" placeholder="Nombre del cliente, por ejemplo Lula">
-          </label>
-          <button type="submit">+ Agregar cliente</button>
-          <p id="fiadoMsg" class="message"></p>
-        </form>
+        <!-- FORMULARIO PARA AGREGAR CLIENTE -->
+
+        <section id="addCustomerPanel" class="panel hidden">
+          <h3>Nuevo cliente</h3>
+
+          <form id="addCustomerForm">
+            <label>Nombre del cliente
+              <input id="customerName" required maxlength="100" placeholder="Nombre del cliente">
+            </label>
+
+            <div class="buttons">
+              <button type="submit">Guardar cliente</button>
+              <button type="button" id="cancelCustomerBtn" class="secondary">Cancelar</button>
+            </div>
+
+            <p id="fiadoMsg" class="message"></p>
+          </form>
+        </section>
 
         <input id="fiadoSearch" type="search" placeholder="🔍 Buscar cliente..." class="fiado-search">
 
